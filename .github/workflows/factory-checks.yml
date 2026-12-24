@@ -1,0 +1,24 @@
+# gate-policy ve intent-lint. Workflow main'den okunur; PR'ın kodu çalıştırılmaz, içeriği veri olarak indirilir.
+# Orchestrator her fabrika PR'ı için workflow_dispatch ile ister. İnsan PR'ında elle: gh workflow run factory-checks -f pr=<no>
+# pull_request_target kullanılmaz: GitHub public repolarda varsayılan olarak engeller (2026-12-02).
+name: factory-checks
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR numarası
+        required: true
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  statuses: write
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: tezgah-ai/factory-policy/.github/actions/gate-policy@b9432ba310f9fedd180dfd23a2259bcedac6a97e  # factory-policy main
+        with:
+          pr: ${{ inputs.pr }}
+          kill_switch: ${{ vars.FACTORY_KILL_SWITCH }}
