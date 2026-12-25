@@ -1,11 +1,40 @@
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
 
 from conduit.models.article import Article
+from conduit.models.user import User
 
 
 def get_by_slug(session: Session, slug: str) -> Article | None:
     return session.scalars(select(Article).where(Article.slug == slug)).one_or_none()
+
+
+def find(session: Session, tag: str | None, author: str | None, limit: int, offset: int) -> tuple[list[Article], int]:
+    """Süzgece uyan makalelerin en yeniden eskiye istenen dilimi ve süzgece uyan toplam sayı."""
+    conditions = []
+    if tag is not None:
+        conditions.append(Article.tag_list.contains([tag]))
+    if author is not None:
+        conditions.append(Article.author.has(User.username == author))
+    total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
+    query = (
+        select(Article)
+        .where(*conditions)
+        .options(selectinload(Article.author))
+        # Aynı anda oluşanlarda `id` sırayı sabit tutar; yoksa sayfalar arasında makale tekrar edebilir.
+        .order_by(Article.created_at.desc(), Article.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(session.scalars(query)), total
+
+
+def tags_by_usage(session: Session) -> list[str]:
+    """Kullanılan etiketler: kullanan makale sayısına göre çoktan aza, eşitlikte alfabetik."""
+    # Makalenin dizisinde etiket tekrar etmez; satır sayısı makale sayısıdır.
+    used = select(func.unnest(Article.tag_list).label("tag")).subquery()
+    query = select(used.c.tag).group_by(used.c.tag).order_by(func.count().desc(), used.c.tag)
+    return list(session.scalars(query))
 
 
 def add(session: Session, article: Article) -> None:

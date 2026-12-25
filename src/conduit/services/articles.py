@@ -11,7 +11,7 @@ from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.user import User
 from conduit.repositories import articles
-from conduit.services.validation import validate_article_create, validate_article_update
+from conduit.services.validation import validate_article_create, validate_article_update, validate_pagination
 
 # `GET /api/articles/feed` adresiyle çakışan değerler.
 RESERVED_SLUGS = {"feed"}
@@ -66,6 +66,21 @@ def get(session: Session, slug: str) -> Article:
     if article is None:
         raise ApiError(404, {"article": ["not found"]})
     return article
+
+
+def search(
+    session: Session, tag: str | None, author: str | None, limit: str | None, offset: str | None
+) -> tuple[list[Article], int]:
+    """Listenin istenen sayfası ve süzgece uyan toplam makale sayısı."""
+    page_limit, page_offset = validate_pagination(limit, offset)
+    # NUL karakteri veritabanına sorulamaz; böyle bir etiket ya da yazar zaten yoktur.
+    if any(value is not None and "\x00" in value for value in (tag, author)):
+        return [], 0
+    return articles.find(session, tag, author, page_limit, page_offset)
+
+
+def tags(session: Session) -> list[str]:
+    return articles.tags_by_usage(session)
 
 
 def get_own(session: Session, user: User, slug: str) -> Article:

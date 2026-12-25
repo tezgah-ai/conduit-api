@@ -16,23 +16,39 @@ def _timestamp(value: datetime) -> str:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-def _article_response(article: Article) -> dict[str, dict[str, Any]]:
+def _article_summary(article: Article) -> dict[str, Any]:
+    """Makalenin `body` dışındaki alanları (listedeki biçim)."""
     author = article.author
     return {
-        "article": {
-            "slug": article.slug,
-            "title": article.title,
-            "description": article.description,
-            "body": article.body,
-            "tagList": article.tag_list,
-            "createdAt": _timestamp(article.created_at),
-            "updatedAt": _timestamp(article.updated_at),
-            # Favorileme ve takip henüz yok.
-            "favorited": False,
-            "favoritesCount": 0,
-            "author": {"username": author.username, "bio": author.bio, "image": author.image, "following": False},
-        }
+        "slug": article.slug,
+        "title": article.title,
+        "description": article.description,
+        "tagList": article.tag_list,
+        "createdAt": _timestamp(article.created_at),
+        "updatedAt": _timestamp(article.updated_at),
+        # Favorileme ve takip henüz yok.
+        "favorited": False,
+        "favoritesCount": 0,
+        "author": {"username": author.username, "bio": author.bio, "image": author.image, "following": False},
     }
+
+
+def _article_response(article: Article) -> dict[str, dict[str, Any]]:
+    return {"article": {**_article_summary(article), "body": article.body}}
+
+
+# Oturum istemez; `Authorization` header'ı okunmaz.
+@router.get("/articles")
+def list_articles(
+    session: Annotated[Session, Depends(get_session)],
+    tag: str | None = None,
+    author: str | None = None,
+    # Metin olarak alınır: hatalı değer `{"errors": ...}` biçiminde 422 döner.
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    found, total = articles.search(session, tag, author, limit, offset)
+    return {"articles": [_article_summary(article) for article in found], "articlesCount": total}
 
 
 @router.post("/articles", status_code=status.HTTP_201_CREATED)
