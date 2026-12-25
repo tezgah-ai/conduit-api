@@ -69,14 +69,19 @@ def get(session: Session, slug: str) -> Article:
 
 
 def search(
-    session: Session, tag: str | None, author: str | None, limit: str | None, offset: str | None
+    session: Session,
+    tag: str | None,
+    author: str | None,
+    favorited: str | None,
+    limit: str | None,
+    offset: str | None,
 ) -> tuple[list[Article], int]:
     """Listenin istenen sayfası ve süzgece uyan toplam makale sayısı."""
     page_limit, page_offset = validate_pagination(limit, offset)
-    # NUL karakteri veritabanına sorulamaz; böyle bir etiket ya da yazar zaten yoktur.
-    if any(value is not None and "\x00" in value for value in (tag, author)):
+    # NUL karakteri veritabanına sorulamaz; böyle bir etiket ya da kullanıcı zaten yoktur.
+    if any(value is not None and "\x00" in value for value in (tag, author, favorited)):
         return [], 0
-    return articles.find(session, tag, author, page_limit, page_offset)
+    return articles.find(session, tag, author, favorited, page_limit, page_offset)
 
 
 def tags(session: Session) -> list[str]:
