@@ -3,3 +3,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 class Base(DeclarativeBase):
     """Bütün modellerin ortak tabanı. Yeni model modülleri burada import edilir; Alembic onları buradan görür."""
+
+
+# Model modülleri `Base`'i kullandığı için import'lar sınıf tanımından sonra gelir.
+from conduit.models import user  # noqa: E402, F401

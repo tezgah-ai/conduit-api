@@ -1,4 +1,5 @@
 import os
+import secrets
 
 
 def database_url() -> str:
@@ -6,6 +7,11 @@ def database_url() -> str:
     if not url:
         raise RuntimeError("DATABASE_URL tanımlı değil")
     return url
+
+
+def jwt_secret() -> str:
+    """`JWT_SECRET` tanımlı değilse rastgele bir secret üretir; token'lar process ile birlikte geçersizleşir."""
+    return os.environ.get("JWT_SECRET") or secrets.token_urlsafe(48)
 
 
 def app_commit() -> str:
