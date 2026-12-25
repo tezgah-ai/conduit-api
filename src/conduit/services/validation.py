@@ -1,4 +1,4 @@
-"""Request gövdesindeki `user` nesnesinin alan doğrulaması."""
+"""Request gövdesindeki `user` ve `article` nesnelerinin alan doğrulaması."""
 from typing import Any
 
 from email_validator import EmailNotValidError, validate_email
@@ -28,9 +28,10 @@ def _is_email(value: str) -> bool:
     return True
 
 
-def _user_object(body: Any) -> dict[str, Any]:
-    user = body.get("user") if isinstance(body, dict) else None
-    return user if isinstance(user, dict) else {}
+def _object(body: Any, key: str) -> dict[str, Any]:
+    """Gövdedeki `key` nesnesi; yoksa ya da nesne değilse boş."""
+    value = body.get(key) if isinstance(body, dict) else None
+    return value if isinstance(value, dict) else {}
 
 
 def _required_error(field: str, value: Any) -> str | None:
@@ -44,7 +45,7 @@ def _required_error(field: str, value: Any) -> str | None:
 
 def require_user_fields(body: Any, fields: tuple[str, ...]) -> dict[str, str]:
     """Zorunlu alanları gönderildiği gibi döner; eksik ya da hatalı alan varsa 422 üretir."""
-    user = _user_object(body)
+    user = _object(body, "user")
 
     errors: dict[str, list[str]] = {}
     for field in fields:
@@ -61,7 +62,7 @@ def validate_user_update(body: Any) -> dict[str, str | None]:
 
     `bio` ve `image` için boş string ve `null` değeri `None` olur.
     """
-    user = _user_object(body)
+    user = _object(body, "user")
 
     fields: dict[str, str | None] = {}
     errors: dict[str, list[str]] = {}
@@ -86,3 +87,41 @@ def validate_user_update(body: Any) -> dict[str, str | None]:
     if errors:
         raise ApiError(422, errors)
     return fields
+
+
+def _article_fields(article: dict[str, Any], required: tuple[str, ...]) -> dict[str, Any]:
+    """`required` alanlarını ve gönderildiyse `tagList`i doğrular; tekrar eden etiket bir kez kalır."""
+    fields: dict[str, Any] = {}
+    errors: dict[str, list[str]] = {}
+    for field in required:
+        error = _required_error(field, article.get(field))
+        if error:
+            errors[field] = [error]
+        else:
+            fields[field] = article[field]
+    if "tagList" in article:
+        tags = article["tagList"]
+        if isinstance(tags, list) and all(_is_text(tag) and tag for tag in tags):
+            fields["tagList"] = list(dict.fromkeys(tags))
+        else:
+            errors["tagList"] = [INVALID]
+    if errors:
+        raise ApiError(422, errors)
+    return fields
+
+
+ARTICLE_TEXT_FIELDS = ("title", "description", "body")
+
+
+def validate_article_create(body: Any) -> dict[str, Any]:
+    """`title`, `description`, `body` ve `tagList` (gönderilmezse boş); hatalı alan varsa 422 üretir."""
+    fields = _article_fields(_object(body, "article"), ARTICLE_TEXT_FIELDS)
+    fields.setdefault("tagList", [])
+    return fields
+
+
+def validate_article_update(body: Any) -> dict[str, Any]:
+    """Yalnızca gönderilen alanları döner; hatalı alan varsa 422 üretir."""
+    article = _object(body, "article")
+    sent = tuple(field for field in ARTICLE_TEXT_FIELDS if field in article)
+    return _article_fields(article, sent)

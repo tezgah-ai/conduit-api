@@ -1,0 +1,94 @@
+import re
+import secrets
+import unicodedata
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from conduit.core.errors import ApiError
+from conduit.models.article import Article
+from conduit.models.user import User
+from conduit.repositories import articles
+from conduit.services.validation import validate_article_create, validate_article_update
+
+# `GET /api/articles/feed` adresiyle çakışan değerler.
+RESERVED_SLUGS = {"feed"}
+# Slug unique index'te tutulur; çok uzun başlık index sınırını aşmamalıdır.
+MAX_SLUG_LENGTH = 100
+FALLBACK_SLUG = "article"
+
+
+def _slugify(title: str) -> str:
+    """Başlığın URL'e uygun hali; okunabilir karakter kalmazsa `FALLBACK_SLUG`."""
+    # `ı` NFKD ile ayrışmaz; ayrıca çevrilir.
+    decomposed = unicodedata.normalize("NFKD", title.lower().replace("ı", "i"))
+    ascii_title = decomposed.encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-")
+    return slug[:MAX_SLUG_LENGTH].rstrip("-") or FALLBACK_SLUG
+
+
+def _unique_slug(session: Session, title: str) -> str:
+    base = _slugify(title)
+    slug = base
+    while slug in RESERVED_SLUGS or articles.get_by_slug(session, slug) is not None:
+        slug = f"{base}-{secrets.token_hex(4)}"
+    return slug
+
+
+def create(session: Session, author: User, body: Any) -> Article:
+    fields = validate_article_create(body)
+    while True:
+        slug = _unique_slug(session, fields["title"])
+        article = Article(
+            slug=slug,
+            title=fields["title"],
+            description=fields["description"],
+            body=fields["body"],
+            tag_list=fields["tagList"],
+            author=author,
+        )
+        try:
+            articles.add(session, article)
+        except IntegrityError:
+            session.rollback()
+            # Aynı anda gelen başka bir istek slug'ı aldıysa yeni slug ile tekrar denenir.
+            if articles.get_by_slug(session, slug) is None:
+                raise
+        else:
+            return article
+
+
+def get(session: Session, slug: str) -> Article:
+    # NUL karakteri veritabanına sorulamaz; böyle bir slug zaten yoktur.
+    article = None if "\x00" in slug else articles.get_by_slug(session, slug)
+    if article is None:
+        raise ApiError(404, {"article": ["not found"]})
+    return article
+
+
+def get_own(session: Session, user: User, slug: str) -> Article:
+    """Kullanıcının değiştirebileceği makale: yoksa 404, yazarı başkasıysa 403."""
+    article = get(session, slug)
+    if article.author_id != user.id:
+        raise ApiError(403, {"article": ["forbidden"]})
+    return article
+
+
+def update(session: Session, article: Article, body: Any) -> Article:
+    """Yalnızca gönderilen alanları değiştirir; `slug` değişmez."""
+    fields = validate_article_update(body)
+    if not fields:
+        return article
+    if "tagList" in fields:
+        fields["tag_list"] = fields.pop("tagList")
+    for field, value in fields.items():
+        setattr(article, field, value)
+    article.updated_at = datetime.now(UTC)
+    articles.save(session)
+    return article
+
+
+def delete(session: Session, article: Article) -> None:
+    articles.delete(session, article)
