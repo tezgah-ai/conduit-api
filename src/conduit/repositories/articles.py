@@ -2,6 +2,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from conduit.models.article import Article
+from conduit.models.favorite import Favorite
 from conduit.models.user import User
 
 
@@ -9,13 +10,18 @@ def get_by_slug(session: Session, slug: str) -> Article | None:
     return session.scalars(select(Article).where(Article.slug == slug)).one_or_none()
 
 
-def find(session: Session, tag: str | None, author: str | None, limit: int, offset: int) -> tuple[list[Article], int]:
+def find(
+    session: Session, tag: str | None, author: str | None, favorited: str | None, limit: int, offset: int
+) -> tuple[list[Article], int]:
     """Süzgece uyan makalelerin en yeniden eskiye istenen dilimi ve süzgece uyan toplam sayı."""
     conditions = []
     if tag is not None:
         conditions.append(Article.tag_list.contains([tag]))
     if author is not None:
         conditions.append(Article.author.has(User.username == author))
+    if favorited is not None:
+        by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
+        conditions.append(Article.id.in_(by_user))
     total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
     query = (
         select(Article)

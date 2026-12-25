@@ -6,12 +6,15 @@ from sqlalchemy.orm import Session
 from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
 from conduit.models.article import Article
-from conduit.services import articles, follows, users
+from conduit.models.user import User
+from conduit.services import articles, favorites, follows, users
 
 router = APIRouter()
 
 
-def _article_summary(article: Article, following: bool = False) -> dict[str, Any]:
+def _article_summary(
+    article: Article, following: bool = False, favorited: bool = False, favorites_count: int = 0
+) -> dict[str, Any]:
     """Makalenin `body` dışındaki alanları (listedeki biçim)."""
     return {
         "slug": article.slug,
@@ -20,33 +23,46 @@ def _article_summary(article: Article, following: bool = False) -> dict[str, Any
         "tagList": article.tag_list,
         "createdAt": timestamp(article.created_at),
         "updatedAt": timestamp(article.updated_at),
-        # Favorileme henüz yok.
-        "favorited": False,
-        "favoritesCount": 0,
+        "favorited": favorited,
+        "favoritesCount": favorites_count,
         "author": author_profile(article.author, following),
     }
 
 
-def _article_response(article: Article, following: bool = False) -> dict[str, dict[str, Any]]:
-    return {"article": {**_article_summary(article, following), "body": article.body}}
+def _article_response(session: Session, article: Article, viewer: User | None) -> dict[str, dict[str, Any]]:
+    """Tek makale cevabı; `viewer` isteği yapan kullanıcıdır, oturum yoksa `None`."""
+    summary = _article_summary(
+        article,
+        following=follows.is_following(session, viewer, article.author),
+        favorited=article.id in favorites.favorited_ids(session, viewer, [article.id]),
+        favorites_count=favorites.counts(session, [article.id]).get(article.id, 0),
+    )
+    return {"article": {**summary, "body": article.body}}
 
 
-# Oturum istemez; geçerli token yalnızca `author.following` değerini belirler.
+# Oturum istemez; geçerli token yalnızca `author.following` ve `favorited` değerlerini belirler.
 @router.get("/articles")
 def list_articles(
     session: Annotated[Session, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
     tag: str | None = None,
     author: str | None = None,
+    favorited: str | None = None,
     # Metin olarak alınır: hatalı değer `{"errors": ...}` biçiminde 422 döner.
     limit: str | None = None,
     offset: str | None = None,
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)
-    found, total = articles.search(session, tag, author, limit, offset)
-    # Bütün yazarlar için tek sorgu.
+    found, total = articles.search(session, tag, author, favorited, limit, offset)
+    # Takip, favori sayısı ve favori durumu: her biri bütün liste için tek sorgu.
     followed = follows.following_ids(session, viewer, (article.author_id for article in found))
-    summaries = [_article_summary(article, article.author_id in followed) for article in found]
+    ids = [article.id for article in found]
+    counts = favorites.counts(session, ids)
+    marked = favorites.favorited_ids(session, viewer, ids)
+    summaries = [
+        _article_summary(article, article.author_id in followed, article.id in marked, counts.get(article.id, 0))
+        for article in found
+    ]
     return {"articles": summaries, "articlesCount": total}
 
 
@@ -58,10 +74,10 @@ def create_article(
 ) -> dict[str, dict[str, Any]]:
     # Kimlik kontrolü alan doğrulamasından önce yapılır.
     user = users.authenticate(session, authorization)
-    return _article_response(articles.create(session, user, body))
+    return _article_response(session, articles.create(session, user, body), user)
 
 
-# Oturum istemez; geçerli token yalnızca `author.following` değerini belirler.
+# Oturum istemez; geçerli token yalnızca `author.following` ve `favorited` değerlerini belirler.
 @router.get("/articles/{slug}")
 def read_article(
     slug: str,
@@ -69,8 +85,7 @@ def read_article(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, dict[str, Any]]:
     viewer = users.identify(session, authorization)
-    article = articles.get(session, slug)
-    return _article_response(article, follows.is_following(session, viewer, article.author))
+    return _article_response(session, articles.get(session, slug), viewer)
 
 
 @router.put("/articles/{slug}")
@@ -83,7 +98,32 @@ def update_article(
     # Sıra: kimlik, varlık, yazarlık, alanlar.
     user = users.authenticate(session, authorization)
     article = articles.get_own(session, user, slug)
-    return _article_response(articles.update(session, article, body))
+    return _article_response(session, articles.update(session, article, body), user)
+
+
+@router.post("/articles/{slug}/favorite")
+def favorite_article(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, varlık.
+    user = users.authenticate(session, authorization)
+    article = articles.get(session, slug)
+    favorites.favorite(session, user, article)
+    return _article_response(session, article, user)
+
+
+@router.delete("/articles/{slug}/favorite")
+def unfavorite_article(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    article = articles.get(session, slug)
+    favorites.unfavorite(session, user, article)
+    return _article_response(session, article, user)
 
 
 @router.delete("/articles/{slug}", status_code=status.HTTP_204_NO_CONTENT)
