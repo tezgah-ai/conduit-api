@@ -7,17 +7,22 @@ from conduit.core.errors import ApiError
 from conduit.core.security import decode_token, hash_password, verify_password
 from conduit.models.user import User
 from conduit.repositories import users
-from conduit.services.validation import require_user_fields
+from conduit.services.validation import require_user_fields, validate_user_update
 
 TAKEN = "has already been taken"
 
 
-def _reject_taken(session: Session, username: str, email: str) -> None:
+def _reject_taken(session: Session, username: str | None, email: str | None, own_id: int | None = None) -> None:
+    """Değer başka bir kullanıcıdaysa 409 üretir; `None` değer ve `own_id` kullanıcısı sayılmaz."""
     errors: dict[str, list[str]] = {}
-    if users.get_by_username(session, username) is not None:
-        errors["username"] = [TAKEN]
-    if users.get_by_email(session, email) is not None:
-        errors["email"] = [TAKEN]
+    if username is not None:
+        owner = users.get_by_username(session, username)
+        if owner is not None and owner.id != own_id:
+            errors["username"] = [TAKEN]
+    if email is not None:
+        owner = users.get_by_email(session, email)
+        if owner is not None and owner.id != own_id:
+            errors["email"] = [TAKEN]
     if errors:
         raise ApiError(409, errors)
 
@@ -36,6 +41,28 @@ def register(session: Session, body: Any) -> User:
         # Aynı anda gelen başka bir kayıt, kontrol ile insert arasında değeri almış olabilir.
         session.rollback()
         _reject_taken(session, fields["username"], fields["email"])
+        raise
+    return user
+
+
+def update(session: Session, user: User, body: Any) -> User:
+    """Yalnızca gönderilen alanları değiştirir; reddedilen istek hiçbir alanı değiştirmez."""
+    fields = validate_user_update(body)
+    username, email = fields.get("username"), fields.get("email")
+    # Rollback `user` nesnesini expire eder; id önceden alınır.
+    user_id = user.id
+    _reject_taken(session, username, email, user_id)
+    password = fields.pop("password", None)
+    if password is not None:
+        user.password_hash = hash_password(password)
+    for field, value in fields.items():
+        setattr(user, field, value)
+    try:
+        users.save(session)
+    except IntegrityError:
+        # Aynı anda gelen başka bir istek, kontrol ile update arasında değeri almış olabilir.
+        session.rollback()
+        _reject_taken(session, username, email, user_id)
         raise
     return user
 
