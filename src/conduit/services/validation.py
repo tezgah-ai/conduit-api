@@ -1,4 +1,4 @@
-"""Request gövdesindeki `user` ve `article` nesnelerinin ve liste parametrelerinin doğrulaması."""
+"""Request gövdesindeki `user`, `article` ve `comment` nesnelerinin ve liste parametrelerinin doğrulaması."""
 from typing import Any
 
 from email_validator import EmailNotValidError, validate_email
@@ -148,6 +148,15 @@ def validate_article_create(body: Any) -> dict[str, Any]:
     fields = _article_fields(_object(body, "article"), ARTICLE_TEXT_FIELDS)
     fields.setdefault("tagList", [])
     return fields
+
+
+def validate_comment_create(body: Any) -> dict[str, str]:
+    """`body`yi gönderildiği gibi döner; eksik ya da hatalıysa 422 üretir."""
+    comment = _object(body, "comment")
+    error = _required_error("body", comment.get("body"))
+    if error:
+        raise ApiError(422, {"body": [error]})
+    return {"body": comment["body"]}
 
 
 def validate_article_update(body: Any) -> dict[str, Any]:

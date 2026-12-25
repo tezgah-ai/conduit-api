@@ -1,9 +1,9 @@
-from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, Response, status
 from sqlalchemy.orm import Session
 
+from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
 from conduit.models.article import Article
 from conduit.services import articles, users
@@ -11,25 +11,19 @@ from conduit.services import articles, users
 router = APIRouter()
 
 
-def _timestamp(value: datetime) -> str:
-    """ISO 8601, UTC (`...Z`)."""
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
-
-
 def _article_summary(article: Article) -> dict[str, Any]:
     """Makalenin `body` dışındaki alanları (listedeki biçim)."""
-    author = article.author
     return {
         "slug": article.slug,
         "title": article.title,
         "description": article.description,
         "tagList": article.tag_list,
-        "createdAt": _timestamp(article.created_at),
-        "updatedAt": _timestamp(article.updated_at),
-        # Favorileme ve takip henüz yok.
+        "createdAt": timestamp(article.created_at),
+        "updatedAt": timestamp(article.updated_at),
+        # Favorileme henüz yok.
         "favorited": False,
         "favoritesCount": 0,
-        "author": {"username": author.username, "bio": author.bio, "image": author.image, "following": False},
+        "author": author_profile(article.author),
     }
 
 
