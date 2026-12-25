@@ -19,3 +19,8 @@ def get_by_email(session: Session, email: str) -> User | None:
 def add(session: Session, user: User) -> None:
     session.add(user)
     session.commit()
+
+
+def save(session: Session) -> None:
+    """Session'daki kullanıcı değişikliklerini kalıcı yapar."""
+    session.commit()

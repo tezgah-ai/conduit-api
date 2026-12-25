@@ -43,3 +43,14 @@ def read_current_user(
     session: Annotated[Session, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
 ) -> dict[str, dict[str, str | None]]:
     return _user_response(users.authenticate(session, authorization))
+
+
+@router.put("/user")
+def update_current_user(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> dict[str, dict[str, str | None]]:
+    # Kimlik kontrolü alan doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    return _user_response(users.update(session, user, body))
