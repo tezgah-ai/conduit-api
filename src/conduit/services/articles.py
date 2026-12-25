@@ -84,6 +84,12 @@ def search(
     return articles.find(session, tag, author, favorited, page_limit, page_offset)
 
 
+def feed(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:
+    """`user`ın kişisel akışının istenen sayfası ve akıştaki toplam makale sayısı."""
+    page_limit, page_offset = validate_pagination(limit, offset)
+    return articles.find_by_followed(session, user.id, page_limit, page_offset)
+
+
 def tags(session: Session) -> list[str]:
     return articles.tags_by_usage(session)
 
