@@ -54,6 +54,25 @@ def list_articles(
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)
     found, total = articles.search(session, tag, author, favorited, limit, offset)
+    return _article_list_response(session, found, total, viewer)
+
+
+# `/articles/{slug}`den önce tanımlanır; yoksa `feed` slug sayılır.
+@router.get("/articles/feed")
+def feed_articles(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    # Kimlik kontrolü parametre doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    found, total = articles.feed(session, user, limit, offset)
+    return _article_list_response(session, found, total, user)
+
+
+def _article_list_response(session: Session, found: list[Article], total: int, viewer: User | None) -> dict[str, Any]:
+    """Makale listesi cevabı; `viewer` isteği yapan kullanıcıdır, oturum yoksa `None`."""
     # Takip, favori sayısı ve favori durumu: her biri bütün liste için tek sorgu.
     followed = follows.following_ids(session, viewer, (article.author_id for article in found))
     ids = [article.id for article in found]

@@ -1,8 +1,9 @@
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from conduit.models.article import Article
 from conduit.models.favorite import Favorite
+from conduit.models.follow import Follow
 from conduit.models.user import User
 
 
@@ -22,7 +23,19 @@ def find(
     if favorited is not None:
         by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
         conditions.append(Article.id.in_(by_user))
-    total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
+    return _page(session, conditions, limit, offset)
+
+
+def find_by_followed(session: Session, follower_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
+    """`follower_id` kullanıcısının takip ettiği yazarların makaleleri; dilim ve toplam `find` gibidir."""
+    followed = select(Follow.followed_id).where(Follow.follower_id == follower_id)
+    return _page(session, [Article.author_id.in_(followed)], limit, offset)
+
+
+def _page(
+    session: Session, conditions: list[ColumnElement[bool]], limit: int, offset: int
+) -> tuple[list[Article], int]:
+    total =session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
     query = (
         select(Article)
         .where(*conditions)
