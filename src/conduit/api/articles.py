@@ -6,12 +6,12 @@ from sqlalchemy.orm import Session
 from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
 from conduit.models.article import Article
-from conduit.services import articles, users
+from conduit.services import articles, follows, users
 
 router = APIRouter()
 
 
-def _article_summary(article: Article) -> dict[str, Any]:
+def _article_summary(article: Article, following: bool = False) -> dict[str, Any]:
     """Makalenin `body` dışındaki alanları (listedeki biçim)."""
     return {
         "slug": article.slug,
@@ -23,26 +23,31 @@ def _article_summary(article: Article) -> dict[str, Any]:
         # Favorileme henüz yok.
         "favorited": False,
         "favoritesCount": 0,
-        "author": author_profile(article.author),
+        "author": author_profile(article.author, following),
     }
 
 
-def _article_response(article: Article) -> dict[str, dict[str, Any]]:
-    return {"article": {**_article_summary(article), "body": article.body}}
+def _article_response(article: Article, following: bool = False) -> dict[str, dict[str, Any]]:
+    return {"article": {**_article_summary(article, following), "body": article.body}}
 
 
-# Oturum istemez; `Authorization` header'ı okunmaz.
+# Oturum istemez; geçerli token yalnızca `author.following` değerini belirler.
 @router.get("/articles")
 def list_articles(
     session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
     tag: str | None = None,
     author: str | None = None,
     # Metin olarak alınır: hatalı değer `{"errors": ...}` biçiminde 422 döner.
     limit: str | None = None,
     offset: str | None = None,
 ) -> dict[str, Any]:
+    viewer = users.identify(session, authorization)
     found, total = articles.search(session, tag, author, limit, offset)
-    return {"articles": [_article_summary(article) for article in found], "articlesCount": total}
+    # Bütün yazarlar için tek sorgu.
+    followed = follows.following_ids(session, viewer, (article.author_id for article in found))
+    summaries = [_article_summary(article, article.author_id in followed) for article in found]
+    return {"articles": summaries, "articlesCount": total}
 
 
 @router.post("/articles", status_code=status.HTTP_201_CREATED)
@@ -56,10 +61,16 @@ def create_article(
     return _article_response(articles.create(session, user, body))
 
 
-# Oturum istemez; `Authorization` header'ı okunmaz.
+# Oturum istemez; geçerli token yalnızca `author.following` değerini belirler.
 @router.get("/articles/{slug}")
-def read_article(slug: str, session: Annotated[Session, Depends(get_session)]) -> dict[str, dict[str, Any]]:
-    return _article_response(articles.get(session, slug))
+def read_article(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    viewer = users.identify(session, authorization)
+    article = articles.get(session, slug)
+    return _article_response(article, follows.is_following(session, viewer, article.author))
 
 
 @router.put("/articles/{slug}")

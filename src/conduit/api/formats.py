@@ -10,6 +10,6 @@ def timestamp(value: datetime) -> str:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-def author_profile(author: User) -> dict[str, Any]:
-    # Takip henüz yok.
-    return {"username": author.username, "bio": author.bio, "image": author.image, "following": False}
+def author_profile(author: User, following: bool = False) -> dict[str, Any]:
+    """`following` verilmezse `False`: kullanıcı kendini takip edemediği için kendi içeriğinde doğrudur."""
+    return {"username": author.username, "bio": author.bio, "image": author.image, "following": following}
