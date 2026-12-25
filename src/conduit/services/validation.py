@@ -1,4 +1,4 @@
-"""Request gövdesindeki `user` ve `article` nesnelerinin alan doğrulaması."""
+"""Request gövdesindeki `user` ve `article` nesnelerinin ve liste parametrelerinin doğrulaması."""
 from typing import Any
 
 from email_validator import EmailNotValidError, validate_email
@@ -7,6 +7,10 @@ from conduit.core.errors import ApiError
 
 BLANK = "can't be blank"
 INVALID = "is invalid"
+
+DEFAULT_LIMIT = 20
+# PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
+MAX_BIGINT = 2**63 - 1
 
 
 def _is_text(value: Any) -> bool:
@@ -41,6 +45,32 @@ def _required_error(field: str, value: Any) -> str | None:
     if not _is_text(value) or (field == "email" and not _is_email(value)):
         return INVALID
     return None
+
+
+def _non_negative_integer(value: str) -> int | None:
+    """Yalnızca rakamlardan oluşan değerin sayı hali, değilse `None`; çok büyük değer `MAX_BIGINT` olur."""
+    if not (value.isascii() and value.isdigit()):
+        return None
+    digits = value.lstrip("0") or "0"
+    # Çok uzun string `int()` sınırını aşar; önce uzunluğa bakılır.
+    if len(digits) > len(str(MAX_BIGINT)):
+        return MAX_BIGINT
+    return min(int(digits), MAX_BIGINT)
+
+
+def validate_pagination(limit: str | None, offset: str | None) -> tuple[int, int]:
+    """`(limit, offset)`; gönderilmeyen parametre varsayılanı alır, hatalı parametre varsa 422 üretir."""
+    numbers: list[int] = []
+    errors: dict[str, list[str]] = {}
+    for field, value, default in (("limit", limit, DEFAULT_LIMIT), ("offset", offset, 0)):
+        number = default if value is None else _non_negative_integer(value)
+        if number is None:
+            errors[field] = [INVALID]
+        else:
+            numbers.append(number)
+    if errors:
+        raise ApiError(422, errors)
+    return numbers[0], numbers[1]
 
 
 def require_user_fields(body: Any, fields: tuple[str, ...]) -> dict[str, str]:
