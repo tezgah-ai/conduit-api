@@ -6,18 +6,18 @@ from sqlalchemy.orm import Session
 from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
 from conduit.models.comment import Comment
-from conduit.services import articles, comments, users
+from conduit.services import articles, comments, follows, users
 
 router = APIRouter()
 
 
-def _comment(comment: Comment) -> dict[str, Any]:
+def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
     return {
         "id": comment.id,
         "createdAt": timestamp(comment.created_at),
         "updatedAt": timestamp(comment.updated_at),
         "body": comment.body,
-        "author": author_profile(comment.author),
+        "author": author_profile(comment.author, following),
     }
 
 
@@ -34,11 +34,18 @@ def create_comment(
     return {"comment": _comment(comments.create(session, article, user, body))}
 
 
-# Oturum istemez; `Authorization` header'ı okunmaz.
+# Oturum istemez; geçerli token yalnızca `author.following` değerini belirler.
 @router.get("/articles/{slug}/comments")
-def list_comments(slug: str, session: Annotated[Session, Depends(get_session)]) -> dict[str, list[dict[str, Any]]]:
+def list_comments(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, list[dict[str, Any]]]:
+    viewer = users.identify(session, authorization)
     article = articles.get(session, slug)
-    return {"comments": [_comment(comment) for comment in comments.list_for(session, article)]}
+    found = comments.list_for(session, article)
+    followed = follows.following_ids(session, viewer, (comment.author_id for comment in found))
+    return {"comments": [_comment(comment, comment.author_id in followed) for comment in found]}
 
 
 @router.delete("/articles/{slug}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)

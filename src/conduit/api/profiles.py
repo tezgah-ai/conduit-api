@@ -1,0 +1,52 @@
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header
+from sqlalchemy.orm import Session
+
+from conduit.api.formats import author_profile
+from conduit.core.database import get_session
+from conduit.models.user import User
+from conduit.services import follows, users
+
+router = APIRouter()
+
+
+def _profile_response(session: Session, viewer: User | None, user: User) -> dict[str, dict[str, Any]]:
+    return {"profile": author_profile(user, follows.is_following(session, viewer, user))}
+
+
+# Username `/` içerebildiği için path parametreleri `:path` ile alınır.
+# Oturum istemez; geçerli token yalnızca `following` değerini belirler.
+@router.get("/profiles/{username:path}")
+def read_profile(
+    username: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    viewer = users.identify(session, authorization)
+    return _profile_response(session, viewer, users.get_by_username(session, username))
+
+
+@router.post("/profiles/{username:path}/follow")
+def follow_profile(
+    username: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    # Kimlik kontrolü kullanıcı kontrolünden önce yapılır.
+    viewer = users.authenticate(session, authorization)
+    user = users.get_by_username(session, username)
+    follows.follow(session, viewer, user)
+    return _profile_response(session, viewer, user)
+
+
+@router.delete("/profiles/{username:path}/follow")
+def unfollow_profile(
+    username: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    viewer = users.authenticate(session, authorization)
+    user = users.get_by_username(session, username)
+    follows.unfollow(session, viewer, user)
+    return _profile_response(session, viewer, user)

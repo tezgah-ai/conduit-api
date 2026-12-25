@@ -85,3 +85,20 @@ def authenticate(session: Session, authorization: str | None) -> User:
     if user is None:
         raise ApiError(401, {"token": ["is invalid"]})
     return user
+
+
+def identify(session: Session, authorization: str | None) -> User | None:
+    """Oturum istemeyen okumalar için: geçerli token'ın sahibi; header yoksa ya da geçersizse `None`."""
+    try:
+        return authenticate(session, authorization)
+    except ApiError:
+        return None
+
+
+def get_by_username(session: Session, username: str) -> User:
+    """Profili istenen kullanıcı; yoksa 404."""
+    # NUL karakteri veritabanına sorulamaz; böyle bir kullanıcı zaten yoktur.
+    user = None if "\x00" in username else users.get_by_username(session, username)
+    if user is None:
+        raise ApiError(404, {"profile": ["not found"]})
+    return user
