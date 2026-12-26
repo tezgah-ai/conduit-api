@@ -119,8 +119,11 @@ def validate_user_update(body: Any) -> dict[str, str | None]:
     return fields
 
 
-def _article_fields(article: dict[str, Any], required: tuple[str, ...]) -> dict[str, Any]:
-    """`required` alanlarını ve gönderildiyse `tagList`i doğrular; tekrar eden etiket bir kez kalır."""
+def _article_fields(article: dict[str, Any], required: tuple[str, ...], published: bool = False) -> dict[str, Any]:
+    """`required` alanlarını ve gönderildiyse `tagList` ile `draft`ı doğrular; tekrar eden etiket bir kez kalır.
+
+    `published` doğruysa `draft: true` hatalıdır: yayımlanmış makale taslağa çevrilemez.
+    """
     fields: dict[str, Any] = {}
     errors: dict[str, list[str]] = {}
     for field in required:
@@ -135,6 +138,12 @@ def _article_fields(article: dict[str, Any], required: tuple[str, ...]) -> dict[
             fields["tagList"] = list(dict.fromkeys(tags))
         else:
             errors["tagList"] = [INVALID]
+    if "draft" in article:
+        draft = article["draft"]
+        if isinstance(draft, bool) and not (published and draft):
+            fields["draft"] = draft
+        else:
+            errors["draft"] = [INVALID]
     if errors:
         raise ApiError(422, errors)
     return fields
@@ -144,9 +153,13 @@ ARTICLE_TEXT_FIELDS = ("title", "description", "body")
 
 
 def validate_article_create(body: Any) -> dict[str, Any]:
-    """`title`, `description`, `body` ve `tagList` (gönderilmezse boş); hatalı alan varsa 422 üretir."""
+    """`title`, `description`, `body`, `tagList` (gönderilmezse boş) ve `draft` (gönderilmezse `False`).
+
+    Hatalı alan varsa 422 üretir.
+    """
     fields = _article_fields(_object(body, "article"), ARTICLE_TEXT_FIELDS)
     fields.setdefault("tagList", [])
+    fields.setdefault("draft", False)
     return fields
 
 
@@ -159,8 +172,8 @@ def validate_comment_create(body: Any) -> dict[str, str]:
     return {"body": comment["body"]}
 
 
-def validate_article_update(body: Any) -> dict[str, Any]:
+def validate_article_update(body: Any, published: bool = False) -> dict[str, Any]:
     """Yalnızca gönderilen alanları döner; hatalı alan varsa 422 üretir."""
     article = _object(body, "article")
     sent = tuple(field for field in ARTICLE_TEXT_FIELDS if field in article)
-    return _article_fields(article, sent)
+    return _article_fields(article, sent, published)

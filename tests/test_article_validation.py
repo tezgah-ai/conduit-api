@@ -12,10 +12,10 @@ ALL_BLANK = {"title": BLANK, "description": BLANK, "body": BLANK}
 @pytest.mark.parametrize(
     ("article", "fields"),
     [
-        (VALID, {**VALID, "tagList": []}),
-        ({**VALID, "tagList": []}, {**VALID, "tagList": []}),
-        ({**VALID, "tagList": ["b", "a", "b"]}, {**VALID, "tagList": ["b", "a"]}),
-        ({**VALID, "slug": "x", "author": "y"}, {**VALID, "tagList": []}),
+        (VALID, {**VALID, "tagList": [], "draft": False}),
+        ({**VALID, "tagList": []}, {**VALID, "tagList": [], "draft": False}),
+        ({**VALID, "tagList": ["b", "a", "b"]}, {**VALID, "tagList": ["b", "a"], "draft": False}),
+        ({**VALID, "slug": "x", "author": "y"}, {**VALID, "tagList": [], "draft": False}),
     ],
     ids=["no-tags", "empty-tags", "duplicate-tags", "unknown-fields"],
 )

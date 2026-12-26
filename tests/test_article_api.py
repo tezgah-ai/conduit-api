@@ -71,6 +71,7 @@ def test_post_article_returns_created_article(client, record_property):
     _time(article.pop("updatedAt"))
     assert article == {
         **ARTICLE,
+        "draft": False,
         "favorited": False,
         "favoritesCount": 0,
         "author": {"username": "jake", **profile, "following": False},

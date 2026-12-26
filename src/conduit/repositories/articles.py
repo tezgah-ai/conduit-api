@@ -1,5 +1,7 @@
+from datetime import datetime
+
 from sqlalchemy import ColumnElement, func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
 from conduit.models.article import Article
 from conduit.models.favorite import Favorite
@@ -14,8 +16,8 @@ def get_by_slug(session: Session, slug: str) -> Article | None:
 def find(
     session: Session, tag: str | None, author: str | None, favorited: str | None, limit: int, offset: int
 ) -> tuple[list[Article], int]:
-    """Süzgece uyan makalelerin en yeniden eskiye istenen dilimi ve süzgece uyan toplam sayı."""
-    conditions = []
+    """Süzgece uyan yayımlanmış makalelerin en yeniden eskiye istenen dilimi ve süzgece uyan toplam sayı."""
+    conditions = [Article.draft.is_(False)]
     if tag is not None:
         conditions.append(Article.tag_list.contains([tag]))
     if author is not None:
@@ -27,21 +29,31 @@ def find(
 
 
 def find_by_followed(session: Session, follower_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
-    """`follower_id` kullanıcısının takip ettiği yazarların makaleleri; dilim ve toplam `find` gibidir."""
+    """`follower_id` kullanıcısının takip ettiği yazarların yayımlanmış makaleleri; dilim ve toplam `find` gibidir."""
     followed = select(Follow.followed_id).where(Follow.follower_id == follower_id)
-    return _page(session, [Article.author_id.in_(followed)], limit, offset)
+    return _page(session, [Article.draft.is_(False), Article.author_id.in_(followed)], limit, offset)
+
+
+def find_drafts(session: Session, author_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
+    """`author_id` kullanıcısının taslakları, son güncellenen önce; dilim ve toplam `find` gibidir."""
+    conditions = [Article.draft.is_(True), Article.author_id == author_id]
+    return _page(session, conditions, limit, offset, newest_by=Article.updated_at)
 
 
 def _page(
-    session: Session, conditions: list[ColumnElement[bool]], limit: int, offset: int
+    session: Session,
+    conditions: list[ColumnElement[bool]],
+    limit: int,
+    offset: int,
+    newest_by: InstrumentedAttribute[datetime] = Article.created_at,
 ) -> tuple[list[Article], int]:
-    total =session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
+    total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
     query = (
         select(Article)
         .where(*conditions)
         .options(selectinload(Article.author))
-        # Aynı anda oluşanlarda `id` sırayı sabit tutar; yoksa sayfalar arasında makale tekrar edebilir.
-        .order_by(Article.created_at.desc(), Article.id.desc())
+        # Zamanı aynı olanlarda `id` sırayı sabit tutar; yoksa sayfalar arasında makale tekrar edebilir.
+        .order_by(newest_by.desc(), Article.id.desc())
         .limit(limit)
         .offset(offset)
     )
@@ -49,9 +61,9 @@ def _page(
 
 
 def tags_by_usage(session: Session) -> list[str]:
-    """Kullanılan etiketler: kullanan makale sayısına göre çoktan aza, eşitlikte alfabetik."""
+    """Yayımlanmış makalelerin etiketleri: kullanan makale sayısına göre çoktan aza, eşitlikte alfabetik."""
     # Makalenin dizisinde etiket tekrar etmez; satır sayısı makale sayısıdır.
-    used = select(func.unnest(Article.tag_list).label("tag")).subquery()
+    used = select(func.unnest(Article.tag_list).label("tag")).where(Article.draft.is_(False)).subquery()
     query = select(used.c.tag).group_by(used.c.tag).order_by(func.count().desc(), used.c.tag)
     return list(session.scalars(query))
 

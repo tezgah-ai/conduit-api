@@ -30,7 +30,7 @@ def create_comment(
 ) -> dict[str, dict[str, Any]]:
     # Sıra: kimlik, makale, alanlar.
     user = users.authenticate(session, authorization)
-    article = articles.get(session, slug)
+    article = articles.get_published(session, slug)
     return {"comment": _comment(comments.create(session, article, user, body))}
 
 
@@ -42,7 +42,7 @@ def list_comments(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, list[dict[str, Any]]]:
     viewer = users.identify(session, authorization)
-    article = articles.get(session, slug)
+    article = articles.get_published(session, slug)
     found = comments.list_for(session, article)
     followed = follows.following_ids(session, viewer, (comment.author_id for comment in found))
     return {"comments": [_comment(comment, comment.author_id in followed) for comment in found]}
@@ -58,6 +58,6 @@ def delete_comment(
 ) -> Response:
     # Sıra: kimlik, makale, yorum, sahiplik.
     user = users.authenticate(session, authorization)
-    article = articles.get(session, slug)
+    article = articles.get_published(session, slug)
     comments.delete(session, article, user, comment_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
