@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime,ForeignKey, Index, Text, text
 from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from conduit.models import Base
 from conduit.models.user import User
@@ -10,6 +10,15 @@ from conduit.models.user import User
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+class ArticleSlug(Base):
+    """Makalenin güncel ya da eski `slug`'ı; bir `slug` yalnızca bir makaleye aittir."""
+
+    __tablename__ = "article_slugs"
+
+    slug: Mapped[str] = mapped_column(Text, primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), index=True)
 
 
 class Article(Base):
@@ -33,3 +42,12 @@ class Article(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     author: Mapped[User] = relationship()
+    # Güncel `slug` dahil bütün `slug`'lar; makale silinince veritabanı siler.
+    slugs: Mapped[list[ArticleSlug]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+
+    @validates("slug")
+    def _keep_slug(self, key: str, slug: str) -> str:
+        """Atanan her `slug` kaydedilir; makalenin kendi eski `slug`'ı ikinci kez eklenmez."""
+        if all(known.slug != slug for known in self.slugs):
+            self.slugs.append(ArticleSlug(slug=slug))
+        return slug

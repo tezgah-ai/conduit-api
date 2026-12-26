@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
-from conduit.models.article import Article
+from conduit.models.article import Article, ArticleSlug
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
 from conduit.models.user import User
@@ -25,8 +25,30 @@ def _publish_due(session: Session) -> None:
 
 
 def get_by_slug(session: Session, slug: str) -> Article | None:
+    """Güncel ya da eski `slug`'ı bu olan makale."""
     _publish_due(session)
-    return session.scalars(select(Article).where(Article.slug == slug)).one_or_none()
+    query = select(Article).join(Article.slugs).where(ArticleSlug.slug == slug)
+    return session.scalars(query).one_or_none()
+
+
+def slug_owner(session: Session, slug: str) -> int | None:
+    """`slug`'ı güncel ya da eski olarak tutan makalenin id'si.
+
+    Commit etmez: güncellemedeki satır kilidi korunur.
+    """
+    return session.scalars(select(ArticleSlug.article_id).where(ArticleSlug.slug == slug)).one_or_none()
+
+
+def lock(session: Session, article_id: int) -> Article | None:
+    """Makaleyi transaction sonuna kadar kilitler ve güncel haliyle yeniden okur; silinmişse `None`."""
+    query = (
+        select(Article)
+        .where(Article.id == article_id)
+        .options(selectinload(Article.slugs))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return session.scalars(query).one_or_none()
 
 
 def find(
