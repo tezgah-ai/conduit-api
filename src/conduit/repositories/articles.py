@@ -102,7 +102,9 @@ def tags_by_usage(session: Session) -> list[str]:
 
 
 def add(session: Session, article: Article) -> None:
+    """Commit sonrası nesne yeniden okunmaz: okuma başarısız olursa istek baştan çalışıp ikinci kez yazardı."""
     session.add(article)
+    session.expire_on_commit = False
     session.commit()
 
 
