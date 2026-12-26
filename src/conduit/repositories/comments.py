@@ -10,7 +10,8 @@ def get(session: Session, comment_id: int) -> Comment | None:
 
 def lock(session: Session, comment_id: int) -> Comment | None:
     """Satırı transaction sonuna kadar kilitleyip güncel halini okur; yorum silinmişse `None`."""
-    return session.get(Comment, comment_id, with_for_update=True)
+    # `populate_existing`: yorum session'a zaten yüklüdür; alanları kilitli satırdan yenilenir.
+    return session.get(Comment, comment_id, with_for_update=True, populate_existing=True)
 
 
 def find_by_article(
