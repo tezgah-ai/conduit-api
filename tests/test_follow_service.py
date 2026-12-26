@@ -1,4 +1,4 @@
-"""Takip service'i: `follow`, `unfollow` ve `is_following`."""
+"""Takip service'i: `follow`, `unfollow`, `is_following` ve `followers_count`."""
 from sqlalchemy import func, select
 
 
@@ -73,3 +73,25 @@ def test_following_oneself_is_not_recorded(session, record_property):
 
     assert follows.is_following(session, jake, jake) is False
     assert _count(session, jake) == 0
+
+
+def test_followers_count_counts_only_followers_of_that_user(session, record_property):
+    record_property("wi", "add-follower-count#1.1")
+    from conduit.services import follows
+
+    jake, anna, bob = (_user(session, name) for name in ("follow-jake", "follow-anna", "follow-bob"))
+    assert follows.followers_count(session, anna) == 0
+
+    follows.follow(session, jake, anna)
+    follows.follow(session, jake, anna)
+    follows.follow(session, bob, anna)
+    follows.follow(session, anna, bob)
+
+    assert follows.followers_count(session, anna) == 2
+    assert follows.followers_count(session, bob) == 1
+    assert follows.followers_count(session, jake) == 0
+
+    follows.unfollow(session, jake, anna)
+    follows.unfollow(session, jake, anna)
+
+    assert follows.followers_count(session, anna) == 1
