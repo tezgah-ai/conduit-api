@@ -1,14 +1,15 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Header, status
+from fastapi import APIRouter, Body, Depends, Header, Response, status
 from sqlalchemy.orm import Session
 
 from conduit.core.database import get_session
+from conduit.core.retry import RetryOnDeletedRoute
 from conduit.core.security import create_token
 from conduit.models.user import User
 from conduit.services import users
 
-router = APIRouter()
+router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _user_response(user: User) -> dict[str, dict[str, str | None]]:
@@ -54,3 +55,15 @@ def update_current_user(
     # Kimlik kontrolü alan doğrulamasından önce yapılır.
     user = users.authenticate(session, authorization)
     return _user_response(users.update(session, user, body))
+
+
+@router.delete("/user", status_code=status.HTTP_204_NO_CONTENT)
+def delete_current_user(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> Response:
+    # Kimlik kontrolü şifre kontrolünden önce yapılır.
+    user = users.authenticate(session, authorization)
+    users.delete(session, user, body)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

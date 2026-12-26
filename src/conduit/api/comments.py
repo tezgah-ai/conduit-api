@@ -5,10 +5,11 @@ from sqlalchemy.orm import Session
 
 from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
+from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.comment import Comment
 from conduit.services import articles, comments, follows, users
 
-router = APIRouter()
+router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:

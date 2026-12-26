@@ -76,6 +76,17 @@ def log_in(session: Session, body: Any) -> User:
     return user
 
 
+def delete(session: Session, user: User, body: Any) -> None:
+    """Şifre doğruysa hesabı ve hesaba bağlı bütün kayıtları kalıcı olarak siler."""
+    # Uzunluk sınırı kayıt ve güncelleme içindir.
+    fields = require_user_fields(body, ("password",), limit_length=False)
+    if not verify_password(fields["password"], user.password_hash):
+        raise ApiError(422, {"password": ["is invalid"]})
+    if not users.delete_with_content(session, user.id):
+        # Aynı anda gelen başka bir istek hesabı sildi.
+        raise ApiError(401, {"token": ["is invalid"]})
+
+
 def authenticate(session: Session, authorization: str | None) -> User:
     """`Authorization: Token <jwt>` header'ının sahibi olan kullanıcı."""
     scheme, _, token = (authorization or "").partition(" ")
