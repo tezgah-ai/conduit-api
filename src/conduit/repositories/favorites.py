@@ -5,14 +5,21 @@ from sqlalchemy.orm import Session
 from conduit.models.favorite import Favorite
 
 
-def add(session: Session, user_id: int, article_id: int) -> None:
-    """Kayıt zaten varsa (aynı anda gelen istek dahil) bir şey değişmez."""
-    session.execute(insert(Favorite).values(user_id=user_id, article_id=article_id).on_conflict_do_nothing())
-    session.commit()
+def add(session: Session, user_id: int, article_id: int) -> bool:
+    """Yeni kayıt eklendiyse `True`; kayıt zaten varsa (aynı anda gelen istek dahil) bir şey değişmez.
+
+    Commit etmez: bildirim aynı transaction'da yazılır.
+    """
+    query = insert(Favorite).values(user_id=user_id, article_id=article_id).on_conflict_do_nothing()
+    return session.execute(query.returning(Favorite.user_id)).first() is not None
 
 
 def remove(session: Session, user_id: int, article_id: int) -> None:
+    """Commit etmez: bildirim aynı transaction'da silinir."""
     session.execute(delete(Favorite).where(Favorite.user_id == user_id, Favorite.article_id == article_id))
+
+
+def save(session: Session) -> None:
     session.commit()
 
 

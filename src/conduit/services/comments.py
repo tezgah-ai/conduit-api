@@ -7,6 +7,7 @@ from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.user import User
 from conduit.repositories import comments
+from conduit.services import notifications
 from conduit.services.validation import validate_comment_create
 
 # `comments.id` kolonunun (PostgreSQL integer) alabileceği en büyük değer.
@@ -26,6 +27,8 @@ def create(session: Session, article: Article, author: User, body: Any) -> Comme
     fields = validate_comment_create(body)
     comment = Comment(body=fields["body"], article=article, author=author)
     comments.add(session, comment)
+    notifications.commented(session, comment)
+    comments.save(session)
     return comment
 
 

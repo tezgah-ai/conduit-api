@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from conduit.api import articles, comments, health, profiles, tags, users, version
+from conduit.api import articles, comments, health, notifications, profiles, tags, users, version
 from conduit.core.errors import ApiError, api_error_handler
 
 API_PREFIX = "/api"
@@ -14,3 +14,4 @@ app.include_router(articles.router, prefix=API_PREFIX)
 app.include_router(tags.router, prefix=API_PREFIX)
 app.include_router(comments.router, prefix=API_PREFIX)
 app.include_router(profiles.router, prefix=API_PREFIX)
+app.include_router(notifications.router, prefix=API_PREFIX)

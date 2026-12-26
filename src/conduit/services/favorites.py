@@ -5,16 +5,21 @@ from sqlalchemy.orm import Session
 from conduit.models.article import Article
 from conduit.models.user import User
 from conduit.repositories import favorites
+from conduit.services import notifications
 
 
 def favorite(session: Session, user: User, article: Article) -> None:
     """Tekrarlanabilir; yazar kendi makalesini de favorileyebilir."""
-    favorites.add(session, user.id, article.id)
+    if favorites.add(session, user.id, article.id):
+        notifications.favorited(session, user, article)
+    favorites.save(session)
 
 
 def unfavorite(session: Session, user: User, article: Article) -> None:
     """Tekrarlanabilir; favori yoksa bir şey değişmez."""
     favorites.remove(session, user.id, article.id)
+    notifications.unfavorited(session, user, article)
+    favorites.save(session)
 
 
 def counts(session: Session, article_ids: Iterable[int]) -> dict[int, int]:
