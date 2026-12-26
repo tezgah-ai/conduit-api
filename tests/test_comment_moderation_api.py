@@ -258,16 +258,16 @@ def test_owner_can_delete_hidden_comment(client, record_property):
     assert _list(client, slug, writer) == []
 
 
-def test_article_author_cannot_delete_hidden_comment_of_another_user(client, record_property):
-    record_property("wi", "add-comment-moderation#1.3")
-    writer, _, slug, comment = _setup(client)
+def test_article_author_can_delete_hidden_comment_of_another_user(client, record_property):
+    record_property("wi", "add-author-comment-deletion#1.3")
+    writer, owner, slug, comment = _setup(client)
     _moderate(client, "POST", writer, slug, comment["id"])
 
     response = client.delete(f"/api/articles/{slug}/comments/{comment['id']}", headers=writer)
 
-    assert response.status_code == 403
-    assert response.json() == FORBIDDEN
-    assert _list(client, slug, writer) == [{**comment, "hidden": True}]
+    assert response.status_code == 204
+    assert _list(client, slug, owner) == []
+    assert _list(client, slug, writer) == []
 
 
 # 1.4: `hidden` alanı
