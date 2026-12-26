@@ -10,6 +10,7 @@ on:
         required: true
 permissions:
   contents: read
+  actions: read   # contract-break, contract'ı ci raporundan okur
   pull-requests: write
   issues: write
   statuses: write
