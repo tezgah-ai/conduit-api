@@ -13,7 +13,9 @@ router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _profile_response(session: Session, viewer: User | None, user: User) -> dict[str, dict[str, Any]]:
-    return {"profile": author_profile(user, follows.is_following(session, viewer, user))}
+    profile = author_profile(user, follows.is_following(session, viewer, user))
+    # Sayı yalnızca profil cevabında bulunur; `author` nesnelerine eklenmez.
+    return {"profile": {**profile, "followersCount": follows.followers_count(session, user)}}
 
 
 # Username `/` içerebildiği için path parametreleri `:path` ile alınır.

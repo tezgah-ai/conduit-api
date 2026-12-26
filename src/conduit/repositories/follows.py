@@ -1,4 +1,4 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,11 @@ def remove(session: Session, follower_id: int, followed_id: int) -> None:
 
 def save(session: Session) -> None:
     session.commit()
+
+
+def count_followers(session: Session, followed_id: int) -> int:
+    query = select(func.count()).select_from(Follow).where(Follow.followed_id == followed_id)
+    return session.scalars(query).one()
 
 
 def followed_among(session: Session, follower_id: int, user_ids: set[int]) -> set[int]:

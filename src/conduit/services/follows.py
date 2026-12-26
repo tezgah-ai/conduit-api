@@ -23,6 +23,10 @@ def unfollow(session: Session, follower: User, followed: User) -> None:
     follows.save(session)
 
 
+def followers_count(session: Session, user: User) -> int:
+    return follows.count_followers(session, user.id)
+
+
 def following_ids(session: Session, viewer: User | None, user_ids: Iterable[int]) -> set[int]:
     """`user_ids` içinden `viewer`ın takip ettikleri; oturum yoksa (`None`) boş."""
     ids = set(user_ids)
