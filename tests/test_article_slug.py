@@ -68,14 +68,13 @@ def test_slugs_are_unique(session, record_property, titles):
     assert len(set(slugs)) == len(titles)
 
 
-def test_slug_does_not_change_on_update(session, record_property):
-    record_property("wi", "add-articles#1.2")
+def test_slug_follows_title_on_update_and_ignores_sent_slug(session, record_property):
+    record_property("wi", "update-slug-on-title-change#1.5")
     from conduit.services.articles import update
 
     article = _create(session, _author(session), "Old title")
-    slug = article.slug
 
     updated = update(session, article, {"article": {"title": "New title", "slug": "another-slug"}})
 
     assert updated.title == "New title"
-    assert updated.slug == slug
+    assert updated.slug == "new-title"

@@ -29,10 +29,15 @@ def _slugify(title: str) -> str:
     return slug[:MAX_SLUG_LENGTH].rstrip("-") or FALLBACK_SLUG
 
 
-def _unique_slug(session: Session, title: str) -> str:
+def _slug_taken(session: Session, slug: str, article_id: int | None) -> bool:
+    """`slug` başka bir makalenin güncel ya da eski `slug`'ı mı; `article_id` makalesininkiler sayılmaz."""
+    return articles.slug_owner(session, slug) not in (None, article_id)
+
+
+def _unique_slug(session: Session, title: str, article_id: int | None = None) -> str:
     base = _slugify(title)
     slug = base
-    while slug in RESERVED_SLUGS or articles.get_by_slug(session, slug) is not None:
+    while slug in RESERVED_SLUGS or _slug_taken(session, slug, article_id):
         slug = f"{base}-{secrets.token_hex(4)}"
     return slug
 
@@ -56,18 +61,25 @@ def create(session: Session, author: User, body: Any) -> Article:
         except IntegrityError:
             session.rollback()
             # Aynı anda gelen başka bir istek slug'ı aldıysa yeni slug ile tekrar denenir.
-            if articles.get_by_slug(session, slug) is None:
+            if not _slug_taken(session, slug, None):
                 raise
         else:
             return article
 
 
+def _not_found() -> ApiError:
+    return ApiError(404, {"article": ["not found"]})
+
+
 def get(session: Session, slug: str, viewer: User | None = None) -> Article:
-    """`viewer`ın görebildiği makale; taslak, yazarı dışındakiler için yoktur (404)."""
+    """`viewer`ın görebildiği makale; taslak, yazarı dışındakiler için yoktur (404).
+
+    `slug` makalenin güncel ya da eski `slug`'ı olabilir.
+    """
     # NUL karakteri veritabanına sorulamaz; böyle bir slug zaten yoktur.
     article = None if "\x00" in slug else articles.get_by_slug(session, slug)
     if article is None or (article.draft and (viewer is None or viewer.id != article.author_id)):
-        raise ApiError(404, {"article": ["not found"]})
+        raise _not_found()
     return article
 
 
@@ -136,27 +148,45 @@ def set_comments_closed(session: Session, user: User, article: Article, closed: 
 
 
 def update(session: Session, article: Article, body: Any) -> Article:
-    """Yalnızca gönderilen alanları değiştirir; `slug` değişmez.
+    """Yalnızca gönderilen alanları değiştirir; başlıktan üretilen slug metni değişirse `slug` yenilenir.
+
+    Eski `slug` makaleyi açmaya devam eder.
 
     `publishAt` taslağı zamanlar, `None` zamanlamayı iptal eder. Yayımlamada zamanlama silinir ve `created_at`
     yayım anı olur.
     """
-    fields = validate_article_update(body, published=not article.draft)
-    if not fields:
-        return article
-    if "tagList" in fields:
-        fields["tag_list"] = fields.pop("tagList")
-    if "publishAt" in fields:
-        fields["publish_at"] = fields.pop("publishAt")
-    publishing = article.draft and fields.get("draft") is False
-    for field, value in fields.items():
-        setattr(article, field, value)
-    article.updated_at = datetime.now(UTC)
-    if publishing:
-        article.created_at = article.updated_at
-        article.publish_at = None
-    articles.save(session)
-    return article
+    article_id = article.id
+    while True:
+        # Aynı makaleyi aynı anda değiştiren istekler sıraya girer; karşılaştırma güncel başlıkla yapılır.
+        article = articles.lock(session, article_id)
+        if article is None:
+            raise _not_found()
+        fields = validate_article_update(body, published=not article.draft)
+        if not fields:
+            return article
+        if "tagList" in fields:
+            fields["tag_list"] = fields.pop("tagList")
+        if "publishAt" in fields:
+            fields["publish_at"] = fields.pop("publishAt")
+        publishing = article.draft and fields.get("draft") is False
+        slug = None
+        if "title" in fields and _slugify(fields["title"]) != _slugify(article.title):
+            slug = fields["slug"] = _unique_slug(session, fields["title"], article_id)
+        for field, value in fields.items():
+            setattr(article, field, value)
+        article.updated_at = datetime.now(UTC)
+        if publishing:
+            article.created_at = article.updated_at
+            article.publish_at = None
+        try:
+            articles.save(session)
+        except IntegrityError:
+            session.rollback()
+            # Aynı anda gelen başka bir istek slug'ı aldıysa yeni slug ile tekrar denenir.
+            if slug is None or not _slug_taken(session, slug, article_id):
+                raise
+        else:
+            return article
 
 
 def delete(session: Session, article: Article) -> None:

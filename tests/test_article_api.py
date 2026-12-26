@@ -153,14 +153,14 @@ def test_put_article_changes_only_sent_fields(client, session, record_property):
 @pytest.mark.parametrize(
     ("changes", "expected"),
     [
-        ({"title": "Yeni başlık", "description": "Yeni açıklama"}, {}),
+        ({"title": "Yeni başlık", "description": "Yeni açıklama"}, {"slug": "yeni-baslik"}),
         ({"tagList": []}, {}),
         ({"tagList": ["z", "dragons", "z"]}, {"tagList": ["z", "dragons"]}),
         ({}, {}),
     ],
     ids=["title-and-description", "clear-tags", "replace-tags", "empty"],
 )
-def test_put_article_stores_changes_and_keeps_slug(client, record_property, changes, expected):
+def test_put_article_stores_changes(client, record_property, changes, expected):
     record_property("wi", "add-articles#1.5")
     headers = _register(client)
     before = _create(client, headers)
