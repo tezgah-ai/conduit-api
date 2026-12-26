@@ -1,4 +1,6 @@
 """Request gövdesindeki `user`, `article` ve `comment` nesnelerinin ve liste parametrelerinin doğrulaması."""
+import re
+from datetime import UTC, datetime
 from typing import Any
 
 from email_validator import EmailNotValidError, validate_email
@@ -11,6 +13,8 @@ INVALID = "is invalid"
 DEFAULT_LIMIT = 20
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
 MAX_BIGINT = 2**63 - 1
+# ISO 8601 tarih-saat; saat dilimi (`Z` ya da `±HH:mm`) zorunludur.
+DATETIME_WITH_ZONE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})", re.ASCII)
 
 
 def _is_text(value: Any) -> bool:
@@ -45,6 +49,18 @@ def _required_error(field: str, value: Any) -> str | None:
     if not _is_text(value) or (field == "email" and not _is_email(value)):
         return INVALID
     return None
+
+
+def _future_datetime(value: Any) -> datetime | None:
+    """Saat dilimli ve gelecekte olan tarih-saatin UTC hali, değilse `None`."""
+    if not isinstance(value, str) or not DATETIME_WITH_ZONE.fullmatch(value):
+        return None
+    try:
+        moment = datetime.fromisoformat(value).astimezone(UTC)
+    # Olmayan tarih (13. ay) ya da UTC'ye çevrilince sınırı aşan yıl.
+    except (ValueError, OverflowError):
+        return None
+    return moment if moment > datetime.now(UTC) else None
 
 
 def _non_negative_integer(value: str) -> int | None:
@@ -120,9 +136,10 @@ def validate_user_update(body: Any) -> dict[str, str | None]:
 
 
 def _article_fields(article: dict[str, Any], required: tuple[str, ...], published: bool = False) -> dict[str, Any]:
-    """`required` alanlarını ve gönderildiyse `tagList` ile `draft`ı doğrular; tekrar eden etiket bir kez kalır.
+    """`required` alanlarını ve gönderildiyse `tagList`, `draft` ile `publishAt`i doğrular.
 
-    `published` doğruysa `draft: true` hatalıdır: yayımlanmış makale taslağa çevrilemez.
+    Tekrar eden etiket bir kez kalır. `published` doğruysa `draft: true` ve `null` olmayan `publishAt` hatalıdır:
+    yayımlanmış makale taslağa çevrilemez ve zamanlanamaz. `publishAt`, `draft: false` ile birlikte de hatalıdır.
     """
     fields: dict[str, Any] = {}
     errors: dict[str, list[str]] = {}
@@ -144,6 +161,13 @@ def _article_fields(article: dict[str, Any], required: tuple[str, ...], publishe
             fields["draft"] = draft
         else:
             errors["draft"] = [INVALID]
+    if "publishAt" in article:
+        value = article["publishAt"]
+        moment = None if published or article.get("draft") is False else _future_datetime(value)
+        if value is None or moment is not None:
+            fields["publishAt"] = moment
+        else:
+            errors["publishAt"] = [INVALID]
     if errors:
         raise ApiError(422, errors)
     return fields
@@ -153,12 +177,14 @@ ARTICLE_TEXT_FIELDS = ("title", "description", "body")
 
 
 def validate_article_create(body: Any) -> dict[str, Any]:
-    """`title`, `description`, `body`, `tagList` (gönderilmezse boş) ve `draft` (gönderilmezse `False`).
+    """`title`, `description`, `body`, `tagList` (gönderilmezse boş), `draft` ve gönderildiyse `publishAt`.
 
-    Hatalı alan varsa 422 üretir.
+    `draft` gönderilmezse `False`; zamanlanan makale her zaman taslaktır. Hatalı alan varsa 422 üretir.
     """
     fields = _article_fields(_object(body, "article"), ARTICLE_TEXT_FIELDS)
     fields.setdefault("tagList", [])
+    if fields.get("publishAt") is not None:
+        fields["draft"] = True
     fields.setdefault("draft", False)
     return fields
 

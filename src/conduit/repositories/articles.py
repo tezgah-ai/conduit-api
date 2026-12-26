@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
 from conduit.models.article import Article
@@ -9,7 +9,23 @@ from conduit.models.follow import Follow
 from conduit.models.user import User
 
 
+def _publish_due(session: Session) -> None:
+    """Yayın zamanı gelen taslakları yayımlar; `created_at` ve `updated_at` yayın zamanı olur.
+
+    Arka plan işi yoktur: makaleleri okuyan her sorgudan önce çağrılır.
+    """
+    query = (
+        update(Article)
+        .where(Article.draft.is_(True), Article.publish_at <= datetime.now(UTC))
+        # Sağ taraftaki `publish_at` satırın güncellemeden önceki değeridir.
+        .values(draft=False, created_at=Article.publish_at, updated_at=Article.publish_at, publish_at=None)
+    )
+    if session.execute(query).rowcount:
+        session.commit()
+
+
 def get_by_slug(session: Session, slug: str) -> Article | None:
+    _publish_due(session)
     return session.scalars(select(Article).where(Article.slug == slug)).one_or_none()
 
 
@@ -47,6 +63,7 @@ def _page(
     offset: int,
     newest_by: InstrumentedAttribute[datetime] = Article.created_at,
 ) -> tuple[list[Article], int]:
+    _publish_due(session)
     total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
     query = (
         select(Article)
@@ -62,6 +79,7 @@ def _page(
 
 def tags_by_usage(session: Session) -> list[str]:
     """Yayımlanmış makalelerin etiketleri: kullanan makale sayısına göre çoktan aza, eşitlikte alfabetik."""
+    _publish_due(session)
     # Makalenin dizisinde etiket tekrar etmez; satır sayısı makale sayısıdır.
     used = select(func.unnest(Article.tag_list).label("tag")).where(Article.draft.is_(False)).subquery()
     query = select(used.c.tag).group_by(used.c.tag).order_by(func.count().desc(), used.c.tag)
