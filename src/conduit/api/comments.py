@@ -105,7 +105,7 @@ def delete_comment(
     session: Annotated[Session, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> Response:
-    # Sıra: kimlik, makale, yorum, sahiplik.
+    # Sıra: kimlik, makale, yorum, yetki (yorum sahibi ya da makale yazarı).
     user = users.authenticate(session, authorization)
     article = articles.get_published(session, slug)
     comments.delete(session, article, user, comment_id)
