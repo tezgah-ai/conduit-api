@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -38,12 +39,36 @@ def list_for(session: Session, article: Article, viewer: User | None) -> list[Co
     return comments.find_by_article(session, article.id, viewer_id == article.author_id, viewer_id)
 
 
+def _not_found() -> ApiError:
+    return ApiError(404, {"comment": ["not found"]})
+
+
 def _get(session: Session, article: Article, comment_id: str) -> Comment:
     """Makalenin bu id'li yorumu; yoksa 404."""
     number = _parse_id(comment_id)
     comment = None if number is None else comments.get(session, number)
     if comment is None or comment.article_id != article.id:
-        raise ApiError(404, {"comment": ["not found"]})
+        raise _not_found()
+    return comment
+
+
+def update(session: Session, article: Article, user: User, comment_id: str, body: Any) -> Comment:
+    """Sıra: yorum bu makalede yoksa 404, sahibi başkasıysa 403, sonra alanlar.
+
+    Metin aynıysa yorum değişmez.
+    """
+    comment = _get(session, article, comment_id)
+    if comment.author_id != user.id:
+        raise ApiError(403, {"comment": ["forbidden"]})
+    fields = validate_comment_create(body)
+    # Kilit: yorum bu arada silinmiş olabilir; metin de güncel haliyle karşılaştırılır.
+    comment = comments.lock(session, comment.id)
+    if comment is None:
+        raise _not_found()
+    if comment.body != fields["body"]:
+        comment.body = fields["body"]
+        comment.edited_at = comment.updated_at = datetime.now(UTC)
+    comments.save_and_keep_loaded(session)
     return comment
 
 

@@ -22,6 +22,8 @@ class Comment(Base):
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Metnin son değiştiği an; hiç düzenlenmemiş yorumda boştur.
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Gizli yorumu yalnızca makalenin yazarı ve yorumun sahibi görür.
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
 
