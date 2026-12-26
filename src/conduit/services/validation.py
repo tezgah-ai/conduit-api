@@ -6,9 +6,11 @@ from typing import Any
 from email_validator import EmailNotValidError, validate_email
 
 from conduit.core.errors import ApiError
+from conduit.services.profanity import contains_profanity
 
 BLANK = "can't be blank"
 INVALID = "is invalid"
+PROFANITY = "contains profanity"
 # Kenar boşluğu atılan alanlar ve atılmış değerin en fazla karakter sayısı.
 MAX_LENGTHS = {"username": 100, "email": 254}
 
@@ -206,9 +208,11 @@ def validate_article_create(body: Any) -> dict[str, Any]:
 
 
 def validate_comment_create(body: Any) -> dict[str, str]:
-    """`body`yi gönderildiği gibi döner; eksik ya da hatalıysa 422 üretir."""
+    """`body`yi gönderildiği gibi döner; eksik, hatalı ya da küfürlüyse 422 üretir."""
     comment = _object(body, "comment")
     error = _required_error("body", comment.get("body"))
+    if error is None and contains_profanity(comment["body"]):
+        error = PROFANITY
     if error:
         raise ApiError(422, {"body": [error]})
     return {"body": comment["body"]}
