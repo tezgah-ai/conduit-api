@@ -9,6 +9,8 @@ from conduit.core.errors import ApiError
 
 BLANK = "can't be blank"
 INVALID = "is invalid"
+# Kenar boşluğu atılan alanlar ve atılmış değerin en fazla karakter sayısı.
+MAX_LENGTHS = {"username": 100, "email": 254}
 
 DEFAULT_LIMIT = 20
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
@@ -42,11 +44,20 @@ def _object(body: Any, key: str) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _required_error(field: str, value: Any) -> str | None:
+def _stripped(field: str, value: Any) -> Any:
+    """`username` ve `email` string'inin kenar boşluğu atılmış hali; öteki değerler olduğu gibi."""
+    return value.strip() if field in MAX_LENGTHS and isinstance(value, str) else value
+
+
+def _required_error(field: str, value: Any, limit_length: bool = True) -> str | None:
     """Zorunlu bir alanın değerindeki hata; değer geçerliyse `None`."""
     if value is None or value == "":
         return BLANK
-    if not _is_text(value) or (field == "email" and not _is_email(value)):
+    if not _is_text(value):
+        return INVALID
+    if limit_length and field in MAX_LENGTHS and len(value) > MAX_LENGTHS[field]:
+        return f"is too long (maximum is {MAX_LENGTHS[field]} characters)"
+    if field == "email" and not _is_email(value):
         return INVALID
     return None
 
@@ -89,18 +100,22 @@ def validate_pagination(limit: str | None, offset: str | None) -> tuple[int, int
     return numbers[0], numbers[1]
 
 
-def require_user_fields(body: Any, fields: tuple[str, ...]) -> dict[str, str]:
-    """Zorunlu alanları gönderildiği gibi döner; eksik ya da hatalı alan varsa 422 üretir."""
+def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool = True) -> dict[str, str]:
+    """Zorunlu alanları döner; eksik ya da hatalı alan varsa 422 üretir.
+
+    `username` ve `email` kenar boşluğu atılmış olarak, öteki alanlar gönderildiği gibi döner.
+    """
     user = _object(body, "user")
+    values = {field: _stripped(field, user.get(field)) for field in fields}
 
     errors: dict[str, list[str]] = {}
     for field in fields:
-        error = _required_error(field, user.get(field))
+        error = _required_error(field, values[field], limit_length)
         if error:
             errors[field] = [error]
     if errors:
         raise ApiError(422, errors)
-    return {field: user[field] for field in fields}
+    return values
 
 
 def validate_user_update(body: Any) -> dict[str, str | None]:
@@ -115,11 +130,12 @@ def validate_user_update(body: Any) -> dict[str, str | None]:
     for field in ("email", "username", "password"):
         if field not in user:
             continue
-        error = _required_error(field, user[field])
+        value = _stripped(field, user[field])
+        error = _required_error(field, value)
         if error:
             errors[field] = [error]
         else:
-            fields[field] = user[field]
+            fields[field] = value
     for field in ("bio", "image"):
         if field not in user:
             continue

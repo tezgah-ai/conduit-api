@@ -16,7 +16,7 @@ def _reject_taken(session: Session, username: str | None, email: str | None, own
     """Değer başka bir kullanıcıdaysa 409 üretir; `None` değer ve `own_id` kullanıcısı sayılmaz."""
     errors: dict[str, list[str]] = {}
     if username is not None:
-        owner = users.get_by_username(session, username)
+        owner = users.get_by_username_ignoring_case(session, username)
         if owner is not None and owner.id != own_id:
             errors["username"] = [TAKEN]
     if email is not None:
@@ -68,7 +68,8 @@ def update(session: Session, user: User, body: Any) -> User:
 
 
 def log_in(session: Session, body: Any) -> User:
-    fields = require_user_fields(body, ("email", "password"))
+    # Uzunluk sınırı kayıt ve güncelleme içindir.
+    fields = require_user_fields(body, ("email", "password"), limit_length=False)
     user = users.get_by_email(session, fields["email"])
     if user is None or not verify_password(fields["password"], user.password_hash):
         raise ApiError(401, {"credentials": ["invalid"]})
