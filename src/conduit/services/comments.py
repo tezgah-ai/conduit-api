@@ -25,6 +25,9 @@ def _parse_id(value: str) -> int | None:
 
 
 def create(session: Session, article: Article, author: User, body: Any) -> Comment:
+    """Sıra: makale yorumlara kapalıysa 403, sonra alanlar."""
+    if article.comments_closed:
+        raise ApiError(403, {"comments": ["closed"]})
     fields = validate_comment_create(body)
     comment = Comment(body=fields["body"], article=article, author=author)
     comments.add(session, comment)
