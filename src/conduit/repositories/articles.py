@@ -49,11 +49,8 @@ def find(
     tag: str | None,
     author: str | None,
     favorited: str | None,
-<<<<<<< HEAD
     words: list[str],
-=======
     by_favorites: bool,
->>>>>>> origin/main
     limit: int,
     offset: int,
 ) -> tuple[list[Article], int]:
@@ -69,12 +66,8 @@ def find(
     if favorited is not None:
         by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
         conditions.append(Article.id.in_(by_user))
-<<<<<<< HEAD
     conditions.extend(_contains_word(word) for word in words)
-    return _page(session, conditions, limit, offset)
-=======
     return _page(session, conditions, limit, offset, by_favorites=by_favorites)
->>>>>>> origin/main
 
 
 def find_by_followed(session: Session, follower_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
