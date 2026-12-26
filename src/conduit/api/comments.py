@@ -5,10 +5,11 @@ from sqlalchemy.orm import Session
 
 from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
+from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.comment import Comment
 from conduit.services import articles, comments, follows, users
 
-router = APIRouter()
+router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
@@ -104,7 +105,7 @@ def delete_comment(
     session: Annotated[Session, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> Response:
-    # Sıra: kimlik, makale, yorum, sahiplik.
+    # Sıra: kimlik, makale, yorum, yetki (yorum sahibi ya da makale yazarı).
     user = users.authenticate(session, authorization)
     article = articles.get_published(session, slug)
     comments.delete(session, article, user, comment_id)
