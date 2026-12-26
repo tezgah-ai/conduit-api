@@ -4,17 +4,23 @@ from sqlalchemy.orm import Session
 
 from conduit.models.user import User
 from conduit.repositories import follows
+from conduit.services import notifications
 
 
 def follow(session: Session, follower: User, followed: User) -> None:
     """Tekrarlanabilir; kullanıcının kendini takibi kaydedilmez."""
-    if follower.id != followed.id:
-        follows.add(session, follower.id, followed.id)
+    if follower.id == followed.id:
+        return
+    if follows.add(session, follower.id, followed.id):
+        notifications.followed(session, follower, followed)
+    follows.save(session)
 
 
 def unfollow(session: Session, follower: User, followed: User) -> None:
     """Tekrarlanabilir; takip yoksa bir şey değişmez."""
     follows.remove(session, follower.id, followed.id)
+    notifications.unfollowed(session, follower, followed)
+    follows.save(session)
 
 
 def following_ids(session: Session, viewer: User | None, user_ids: Iterable[int]) -> set[int]:

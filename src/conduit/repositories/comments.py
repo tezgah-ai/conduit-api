@@ -30,8 +30,9 @@ def find_by_article(
 
 
 def add(session: Session, comment: Comment) -> None:
+    """Yorumun id'si atanır ama commit edilmez: bildirim aynı transaction'da yazılır."""
     session.add(comment)
-    session.commit()
+    session.flush()
 
 
 def save(session: Session) -> None:

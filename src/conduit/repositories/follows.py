@@ -5,14 +5,21 @@ from sqlalchemy.orm import Session
 from conduit.models.follow import Follow
 
 
-def add(session: Session, follower_id: int, followed_id: int) -> None:
-    """Kayıt zaten varsa (aynı anda gelen istek dahil) bir şey değişmez."""
-    session.execute(insert(Follow).values(follower_id=follower_id, followed_id=followed_id).on_conflict_do_nothing())
-    session.commit()
+def add(session: Session, follower_id: int, followed_id: int) -> bool:
+    """Yeni kayıt eklendiyse `True`; kayıt zaten varsa (aynı anda gelen istek dahil) bir şey değişmez.
+
+    Commit etmez: bildirim aynı transaction'da yazılır.
+    """
+    query = insert(Follow).values(follower_id=follower_id, followed_id=followed_id).on_conflict_do_nothing()
+    return session.execute(query.returning(Follow.follower_id)).first() is not None
 
 
 def remove(session: Session, follower_id: int, followed_id: int) -> None:
+    """Commit etmez: bildirim aynı transaction'da silinir."""
     session.execute(delete(Follow).where(Follow.follower_id == follower_id, Follow.followed_id == followed_id))
+
+
+def save(session: Session) -> None:
     session.commit()
 
 
