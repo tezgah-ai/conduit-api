@@ -1,6 +1,11 @@
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
+from conduit.models.article import Article
+from conduit.models.comment import Comment
+from conduit.models.favorite import Favorite
+from conduit.models.follow import Follow
+from conduit.models.notification import Notification
 from conduit.models.user import User
 
 
@@ -24,10 +29,38 @@ def get_by_email(session: Session, email: str) -> User | None:
 
 
 def add(session: Session, user: User) -> None:
+    """Commit sonrası nesne yeniden okunmaz: okuma başarısız olursa istek baştan çalışıp ikinci kez yazardı."""
     session.add(user)
+    session.expire_on_commit = False
     session.commit()
 
 
 def save(session: Session) -> None:
     """Session'daki kullanıcı değişikliklerini kalıcı yapar."""
     session.commit()
+
+
+def delete_with_content(session: Session, user_id: int) -> bool:
+    """Kullanıcıyı ve ona bağlı kayıtları tek transaction'da siler; kullanıcı zaten silinmişse `False`.
+
+    Kilitler, bu satırlara bağlanan eşzamanlı yazmaları bekler ya da bekletir; sahipsiz kayıt kalmaz.
+    """
+    # Sıra önemlidir: favori ve yorum yazan istek önce makaleyi, sonra bildirimin alıcısını (yazarı) kilitler.
+    # Kullanıcı önce kilitlenirse iki transaction birbirini bekler (deadlock).
+    session.execute(select(Article.id).where(Article.author_id == user_id).order_by(Article.id).with_for_update())
+    if session.scalars(select(User.id).where(User.id == user_id).with_for_update()).one_or_none() is None:
+        return False
+    # Silme sırası da önemlidir: unfavorite, unfollow ve yorum silme önce asıl satırı, sonra bildirimini siler.
+    # Bildirimler önce silinirse bu isteklerle de deadlock olur.
+    own_articles = select(Article.id).where(Article.author_id == user_id)
+    session.execute(delete(Favorite).where(or_(Favorite.user_id == user_id, Favorite.article_id.in_(own_articles))))
+    session.execute(delete(Follow).where(or_(Follow.follower_id == user_id, Follow.followed_id == user_id)))
+    session.execute(delete(Comment).where(or_(Comment.author_id == user_id, Comment.article_id.in_(own_articles))))
+    session.execute(
+        delete(Notification).where(or_(Notification.recipient_id == user_id, Notification.actor_id == user_id))
+    )
+    # Makalelere bağlı kalan kayıt olursa veritabanı siler (`ON DELETE CASCADE`).
+    session.execute(delete(Article).where(Article.author_id == user_id))
+    session.execute(delete(User).where(User.id == user_id))
+    session.commit()
+    return True

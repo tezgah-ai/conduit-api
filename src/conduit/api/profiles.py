@@ -5,10 +5,11 @@ from sqlalchemy.orm import Session
 
 from conduit.api.formats import author_profile
 from conduit.core.database import get_session
+from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.user import User
 from conduit.services import follows, users
 
-router = APIRouter()
+router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _profile_response(session: Session, viewer: User | None, user: User) -> dict[str, dict[str, Any]]:
