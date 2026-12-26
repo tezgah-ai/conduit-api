@@ -5,11 +5,12 @@ from sqlalchemy.orm import Session
 
 from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
+from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import Article
 from conduit.models.user import User
 from conduit.services import articles, favorites, follows, users
 
-router = APIRouter()
+router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _article_summary(
