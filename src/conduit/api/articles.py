@@ -23,6 +23,7 @@ def _article_summary(
         "description": article.description,
         "tagList": article.tag_list,
         "draft": article.draft,
+        "commentsClosed": article.comments_closed,
         "publishAt": None if article.publish_at is None else timestamp(article.publish_at),
         "createdAt": timestamp(article.created_at),
         "updatedAt": timestamp(article.updated_at),
@@ -162,6 +163,34 @@ def unfavorite_article(
     article = articles.get_published(session, slug)
     favorites.unfavorite(session, user, article)
     return _article_response(session, article, user)
+
+
+def _set_comments_closed(
+    session: Session, authorization: str | None, slug: str, closed: bool
+) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, yayımlanmış makale, yazarlık.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    articles.set_comments_closed(session, user, article, closed)
+    return _article_response(session, article, user)
+
+
+@router.post("/articles/{slug}/comment-lock")
+def close_comments(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_comments_closed(session, authorization, slug, True)
+
+
+@router.delete("/articles/{slug}/comment-lock")
+def open_comments(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_comments_closed(session, authorization, slug, False)
 
 
 @router.delete("/articles/{slug}", status_code=status.HTTP_204_NO_CONTENT)

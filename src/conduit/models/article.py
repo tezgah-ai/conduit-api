@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime,ForeignKey, Index, Text, text
+from sqlalchemy import Boolean, DateTime,ForeignKey, Index, Text, false, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -28,6 +28,8 @@ class Article(Base):
     draft: Mapped[bool] = mapped_column(Boolean, default=False)
     # Zamanlanmış taslağın yayın zamanı; zamanlanmamış ve yayımlanmış makalede boştur.
     publish_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Yorumlara kapalı makaleye yeni yorum eklenemez.
+    comments_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

@@ -31,7 +31,7 @@ def create_comment(
     authorization: Annotated[str | None, Header()] = None,
     body: Annotated[Any, Body()] = None,
 ) -> dict[str, dict[str, Any]]:
-    # Sıra: kimlik, makale, alanlar.
+    # Sıra: kimlik, makale, yorumlara açıklık, alanlar.
     user = users.authenticate(session, authorization)
     article = articles.get_published(session, slug)
     return {"comment": _comment(comments.create(session, article, user, body))}
