@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
 from conduit.models.article import Article
@@ -29,8 +29,29 @@ def get_by_slug(session: Session, slug: str) -> Article | None:
     return session.scalars(select(Article).where(Article.slug == slug)).one_or_none()
 
 
+def _contains_word(word: str) -> ColumnElement[bool]:
+    """`word` başlık, açıklama, gövde ya da etiketlerden birinde büyük/küçük harfe bakılmadan geçiyor mu?
+
+    `autoescape`, kelimedeki `LIKE` özel karakterlerini düz metin yapar.
+    """
+    # Her etikete ayrı bakılır; kelime iki etikete yayılarak eşleşmez.
+    tag = func.unnest(Article.tag_list).column_valued("tag")
+    return or_(
+        Article.title.icontains(word, autoescape=True),
+        Article.description.icontains(word, autoescape=True),
+        Article.body.icontains(word, autoescape=True),
+        select(tag).where(tag.icontains(word, autoescape=True)).exists(),
+    )
+
+
 def find(
-    session: Session, tag: str | None, author: str | None, favorited: str | None, limit: int, offset: int
+    session: Session,
+    tag: str | None,
+    author: str | None,
+    favorited: str | None,
+    words: list[str],
+    limit: int,
+    offset: int,
 ) -> tuple[list[Article], int]:
     """Süzgece uyan yayımlanmış makalelerin en yeniden eskiye istenen dilimi ve süzgece uyan toplam sayı."""
     conditions = [Article.draft.is_(False)]
@@ -41,6 +62,7 @@ def find(
     if favorited is not None:
         by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
         conditions.append(Article.id.in_(by_user))
+    conditions.extend(_contains_word(word) for word in words)
     return _page(session, conditions, limit, offset)
 
 

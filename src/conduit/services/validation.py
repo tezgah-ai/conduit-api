@@ -13,6 +13,8 @@ INVALID = "is invalid"
 MAX_LENGTHS = {"username": 100, "email": 254}
 
 DEFAULT_LIMIT = 20
+# Arama metninin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_SEARCH_LENGTH = 100
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
 MAX_BIGINT = 2**63 - 1
 # ISO 8601 tarih-saat; saat dilimi (`Z` ya da `±HH:mm`) zorunludur.
@@ -98,6 +100,14 @@ def validate_pagination(limit: str | None, offset: str | None) -> tuple[int, int
     if errors:
         raise ApiError(422, errors)
     return numbers[0], numbers[1]
+
+
+def validate_search(q: str | None) -> str | None:
+    """Kenar boşluğu atılmış arama metni; gönderilmemiş ya da boşsa `None`, çok uzunsa 422 üretir."""
+    text = (q or "").strip()
+    if len(text) > MAX_SEARCH_LENGTH:
+        raise ApiError(422, {"q": [f"is too long (maximum is {MAX_SEARCH_LENGTH} characters)"]})
+    return text or None
 
 
 def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool = True) -> dict[str, str]:

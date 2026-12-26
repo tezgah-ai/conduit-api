@@ -11,7 +11,7 @@ from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.user import User
 from conduit.repositories import articles
-from conduit.services.validation import validate_article_create, validate_article_update, validate_pagination
+from conduit.services.validation import validate_article_create, validate_article_update, validate_pagination, validate_search
 
 # `GET /api/articles/feed` ve `GET /api/articles/drafts` adresleriyle çakışan değerler.
 RESERVED_SLUGS = {"feed", "drafts"}
@@ -83,13 +83,19 @@ def search(
     favorited: str | None,
     limit: str | None,
     offset: str | None,
+    q: str | None = None,
 ) -> tuple[list[Article], int]:
-    """Listenin istenen sayfası ve süzgece uyan toplam makale sayısı."""
+    """Listenin istenen sayfası ve süzgece uyan toplam makale sayısı.
+
+    `q` boşluklardan kelimelere ayrılır; her kelime makalede aranır.
+    """
     page_limit, page_offset = validate_pagination(limit, offset)
-    # NUL karakteri veritabanına sorulamaz; böyle bir etiket ya da kullanıcı zaten yoktur.
-    if any(value is not None and "\x00" in value for value in (tag, author, favorited)):
+    text = validate_search(q)
+    # NUL karakteri veritabanına sorulamaz; böyle bir etiket, kullanıcı ya da metin zaten yoktur.
+    if any(value is not None and "\x00" in value for value in (tag, author, favorited, text)):
         return [], 0
-    return articles.find(session, tag, author, favorited, page_limit, page_offset)
+    words = [] if text is None else text.split()
+    return articles.find(session, tag, author, favorited, words, page_limit, page_offset)
 
 
 def feed(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:
