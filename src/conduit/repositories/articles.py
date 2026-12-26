@@ -30,9 +30,18 @@ def get_by_slug(session: Session, slug: str) -> Article | None:
 
 
 def find(
-    session: Session, tag: str | None, author: str | None, favorited: str | None, limit: int, offset: int
+    session: Session,
+    tag: str | None,
+    author: str | None,
+    favorited: str | None,
+    by_favorites: bool,
+    limit: int,
+    offset: int,
 ) -> tuple[list[Article], int]:
-    """Süzgece uyan yayımlanmış makalelerin en yeniden eskiye istenen dilimi ve süzgece uyan toplam sayı."""
+    """Süzgece uyan yayımlanmış makalelerin istenen dilimi ve süzgece uyan toplam sayı.
+
+    Sıra en yeniden eskiyedir; `by_favorites` ise önce favori sayısı çok olan gelir.
+    """
     conditions = [Article.draft.is_(False)]
     if tag is not None:
         conditions.append(Article.tag_list.contains([tag]))
@@ -41,7 +50,7 @@ def find(
     if favorited is not None:
         by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
         conditions.append(Article.id.in_(by_user))
-    return _page(session, conditions, limit, offset)
+    return _page(session, conditions, limit, offset, by_favorites=by_favorites)
 
 
 def find_by_followed(session: Session, follower_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
@@ -62,15 +71,21 @@ def _page(
     limit: int,
     offset: int,
     newest_by: InstrumentedAttribute[datetime] = Article.created_at,
+    by_favorites: bool = False,
 ) -> tuple[list[Article], int]:
     _publish_due(session)
     total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
+    order = [newest_by.desc(), Article.id.desc()]
+    if by_favorites:
+        # Favorisi olmayan makalede sayım 0 döner.
+        favorites_count = select(func.count()).select_from(Favorite).where(Favorite.article_id == Article.id)
+        order.insert(0, favorites_count.scalar_subquery().desc())
     query = (
         select(Article)
         .where(*conditions)
         .options(selectinload(Article.author))
         # Zamanı aynı olanlarda `id` sırayı sabit tutar; yoksa sayfalar arasında makale tekrar edebilir.
-        .order_by(newest_by.desc(), Article.id.desc())
+        .order_by(*order)
         .limit(limit)
         .offset(offset)
     )
