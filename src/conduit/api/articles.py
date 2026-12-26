@@ -51,13 +51,22 @@ def list_articles(
     tag: str | None = None,
     author: str | None = None,
     favorited: str | None = None,
+<<<<<<< HEAD
     q: str | None = None,
+=======
+    # Yalnızca `favorites` değeri sırayı değiştirir; diğer değerler yok sayılır.
+    sort: str | None = None,
+>>>>>>> origin/main
     # Metin olarak alınır: hatalı değer `{"errors": ...}` biçiminde 422 döner.
     limit: str | None = None,
     offset: str | None = None,
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)
+<<<<<<< HEAD
     found, total = articles.search(session, tag, author, favorited, limit, offset, q)
+=======
+    found, total = articles.search(session, tag, author, favorited, sort, limit, offset)
+>>>>>>> origin/main
     return _article_list_response(session, found, total, viewer)
 
 

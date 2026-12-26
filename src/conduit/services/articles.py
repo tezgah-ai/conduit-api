@@ -81,6 +81,7 @@ def search(
     tag: str | None,
     author: str | None,
     favorited: str | None,
+    sort: str | None,
     limit: str | None,
     offset: str | None,
     q: str | None = None,
@@ -94,8 +95,13 @@ def search(
     # NUL karakteri veritabanına sorulamaz; böyle bir etiket, kullanıcı ya da metin zaten yoktur.
     if any(value is not None and "\x00" in value for value in (tag, author, favorited, text)):
         return [], 0
+<<<<<<< HEAD
     words = [] if text is None else text.split()
     return articles.find(session, tag, author, favorited, words, page_limit, page_offset)
+=======
+    by_favorites = sort == "favorites"
+    return articles.find(session, tag, author, favorited, by_favorites, page_limit, page_offset)
+>>>>>>> origin/main
 
 
 def feed(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:
