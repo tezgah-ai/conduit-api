@@ -83,8 +83,9 @@ def set_hidden(session: Session, article: Article, user: User, comment_id: str, 
 
 
 def delete(session: Session, article: Article, user: User, comment_id: str) -> None:
-    """Sıra: yorum bu makalede yoksa 404, sahibi başkasıysa 403."""
+    """Sıra: yorum bu makalede yoksa 404, kullanıcı ne yorumun sahibi ne de makalenin yazarıysa 403."""
     comment = _get(session, article, comment_id)
-    if comment.author_id != user.id:
+    if user.id not in (comment.author_id, article.author_id):
         raise ApiError(403, {"comment": ["forbidden"]})
+    # Sahibi ile makale yazarı aynı anda silebilir: satır bu arada gitmişse `DELETE` hata vermez.
     comments.delete(session, comment)

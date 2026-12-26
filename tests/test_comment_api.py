@@ -1,7 +1,9 @@
 """`/api/articles/{slug}/comments` endpoint'leri."""
+import re
 from datetime import datetime
 
 import pytest
+from sqlalchemy import event
 
 ARTICLE_NOT_FOUND = {"errors": {"article": ["not found"]}}
 COMMENT_NOT_FOUND = {"errors": {"comment": ["not found"]}}
@@ -257,19 +259,107 @@ def test_delete_comment_through_another_article_returns_not_found(client, record
     assert _list(client, slug) == [comment]
 
 
-@pytest.mark.parametrize("requester", ["article-author", "third-user"])
+@pytest.mark.parametrize("requester", ["third-user", "author-of-another-article"])
 def test_delete_comment_of_another_user_is_forbidden(client, record_property, requester):
     record_property("wi", "add-comments#1.5")
     writer = _register(client, "writer")
     slug = _article(client, writer)
     comment = _comment(client, _register(client), slug)
-    headers = writer if requester == "article-author" else _register(client, "third")
+    headers = _register(client, "third")
+    if requester == "author-of-another-article":
+        _article(client, headers)
 
     response = client.delete(f"/api/articles/{slug}/comments/{comment['id']}", headers=headers)
 
     assert response.status_code == 403
     assert response.json() == FORBIDDEN
     assert _list(client, slug) == [comment]
+
+
+# add-author-comment-deletion: makale yazarının silmesi
+
+
+def test_article_author_deletes_comment_of_another_user(client, record_property):
+    record_property("wi", "add-author-comment-deletion#1.1")
+    writer = _register(client, "writer")
+    slug = _article(client, writer)
+    owner = _register(client)
+    kept = _comment(client, owner, slug, "kalacak")
+    removed = _comment(client, owner, slug, "silinecek")
+
+    response = client.delete(f"/api/articles/{slug}/comments/{removed['id']}", headers=writer)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert _list(client, slug) == [kept]
+
+
+def test_article_author_permission_is_limited_to_own_article(client, record_property):
+    record_property("wi", "add-author-comment-deletion#1.3")
+    ali = _register(client, "ali")
+    ayse = _register(client, "ayse")
+    ali_slug = _article(client, ali)
+    ayse_slug = _article(client, ayse)
+    comment = _comment(client, _register(client), ayse_slug)
+
+    through_own = client.delete(f"/api/articles/{ali_slug}/comments/{comment['id']}", headers=ali)
+    through_other = client.delete(f"/api/articles/{ayse_slug}/comments/{comment['id']}", headers=ali)
+
+    assert through_own.status_code == 404
+    assert through_own.json() == COMMENT_NOT_FOUND
+    assert through_other.status_code == 403
+    assert through_other.json() == FORBIDDEN
+    assert _list(client, ayse_slug) == [comment]
+    # Aynı yorumu o makalenin yazarı silebilir.
+    assert client.delete(f"/api/articles/{ayse_slug}/comments/{comment['id']}", headers=ayse).status_code == 204
+    assert _list(client, ayse_slug) == []
+
+
+def test_owner_delete_after_article_author_delete_returns_not_found(client, record_property):
+    record_property("wi", "add-author-comment-deletion#1.2")
+    writer = _register(client, "writer")
+    slug = _article(client, writer)
+    owner = _register(client)
+    comment = _comment(client, owner, slug)
+    path = f"/api/articles/{slug}/comments/{comment['id']}"
+
+    first = client.delete(path, headers=writer)
+    second = client.delete(path, headers=owner)
+
+    assert first.status_code == 204
+    assert second.status_code == 404
+    assert second.json() == COMMENT_NOT_FOUND
+
+
+def test_comment_deleted_during_author_delete_is_not_a_server_error(client, connection, record_property):
+    record_property("wi", "add-author-comment-deletion#1.2")
+    writer = _register(client, "writer")
+    slug = _article(client, writer)
+    owner = _register(client)
+    kept = _comment(client, owner, slug, "kalacak")
+    comment = _comment(client, owner, slug, "silinecek")
+    deleted = []
+    # Yorumu silen (`DELETE`) ya da kilitleyen (`SELECT ... FOR UPDATE`) ilk sorgudan hemen önce,
+    # öteki isteğin yaptığı gibi yorumu siler.
+    delete_or_lock = re.compile(
+        r"^\s*(DELETE\s+FROM\s+comments\b|SELECT\b.*\bFROM\s+comments\b.*\bFOR\s+(NO\s+KEY\s+)?UPDATE\b)",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    def delete_first(conn, cursor, statement, parameters, context, executemany):
+        if not deleted and delete_or_lock.search(statement):
+            deleted.append(True)
+            cursor.connection.execute("DELETE FROM comments WHERE id = %s", (comment["id"],))
+
+    event.listen(connection, "before_cursor_execute", delete_first)
+    try:
+        response = client.delete(f"/api/articles/{slug}/comments/{comment['id']}", headers=writer)
+    finally:
+        event.remove(connection, "before_cursor_execute", delete_first)
+
+    assert response.status_code in (204, 404)
+    assert deleted == [True]
+    assert _list(client, slug) == [kept]
 
 
 # 1.1: makale silme
