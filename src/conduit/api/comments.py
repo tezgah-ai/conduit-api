@@ -17,6 +17,7 @@ def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
         "createdAt": timestamp(comment.created_at),
         "updatedAt": timestamp(comment.updated_at),
         "body": comment.body,
+        "hidden": comment.hidden,
         "author": author_profile(comment.author, following),
     }
 
@@ -34,7 +35,7 @@ def create_comment(
     return {"comment": _comment(comments.create(session, article, user, body))}
 
 
-# Oturum istemez; geçerli token yalnızca `author.following` değerini belirler.
+# Oturum istemez; geçerli token gizli yorumların görünürlüğünü ve `author.following` değerini belirler.
 @router.get("/articles/{slug}/comments")
 def list_comments(
     slug: str,
@@ -43,9 +44,40 @@ def list_comments(
 ) -> dict[str, list[dict[str, Any]]]:
     viewer = users.identify(session, authorization)
     article = articles.get_published(session, slug)
-    found = comments.list_for(session, article)
+    found = comments.list_for(session, article, viewer)
     followed = follows.following_ids(session, viewer, (comment.author_id for comment in found))
     return {"comments": [_comment(comment, comment.author_id in followed) for comment in found]}
+
+
+def _set_hidden(
+    session: Session, authorization: str | None, slug: str, comment_id: str, hidden: bool
+) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, makale, yorum, makale yazarlığı.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    comment = comments.set_hidden(session, article, user, comment_id, hidden)
+    followed = follows.following_ids(session, user, [comment.author_id])
+    return {"comment": _comment(comment, comment.author_id in followed)}
+
+
+@router.post("/articles/{slug}/comments/{comment_id}/hide")
+def hide_comment(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_hidden(session, authorization, slug, comment_id, True)
+
+
+@router.delete("/articles/{slug}/comments/{comment_id}/hide")
+def unhide_comment(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_hidden(session, authorization, slug, comment_id, False)
 
 
 @router.delete("/articles/{slug}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)

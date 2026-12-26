@@ -29,16 +29,34 @@ def create(session: Session, article: Article, author: User, body: Any) -> Comme
     return comment
 
 
-def list_for(session: Session, article: Article) -> list[Comment]:
-    return comments.find_by_article(session, article.id)
+def list_for(session: Session, article: Article, viewer: User | None) -> list[Comment]:
+    """`viewer`ın görebildiği yorumlar: makalenin yazarı hepsini, başkası gizli olmayanları ve kendininkileri."""
+    viewer_id = None if viewer is None else viewer.id
+    return comments.find_by_article(session, article.id, viewer_id == article.author_id, viewer_id)
 
 
-def delete(session: Session, article: Article, user: User, comment_id: str) -> None:
-    """Sıra: yorum bu makalede yoksa 404, sahibi başkasıysa 403."""
+def _get(session: Session, article: Article, comment_id: str) -> Comment:
+    """Makalenin bu id'li yorumu; yoksa 404."""
     number = _parse_id(comment_id)
     comment = None if number is None else comments.get(session, number)
     if comment is None or comment.article_id != article.id:
         raise ApiError(404, {"comment": ["not found"]})
+    return comment
+
+
+def set_hidden(session: Session, article: Article, user: User, comment_id: str, hidden: bool) -> Comment:
+    """Sıra: yorum bu makalede yoksa 404, kullanıcı makalenin yazarı değilse 403."""
+    comment = _get(session, article, comment_id)
+    if article.author_id != user.id:
+        raise ApiError(403, {"comment": ["forbidden"]})
+    comment.hidden = hidden
+    comments.save(session)
+    return comment
+
+
+def delete(session: Session, article: Article, user: User, comment_id: str) -> None:
+    """Sıra: yorum bu makalede yoksa 404, sahibi başkasıysa 403."""
+    comment = _get(session, article, comment_id)
     if comment.author_id != user.id:
         raise ApiError(403, {"comment": ["forbidden"]})
     comments.delete(session, comment)

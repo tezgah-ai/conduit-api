@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from conduit.models import Base
@@ -22,6 +22,8 @@ class Comment(Base):
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Gizli yorumu yalnızca makalenin yazarı ve yorumun sahibi görür.
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
 
     article: Mapped[Article] = relationship()
     author: Mapped[User] = relationship()
