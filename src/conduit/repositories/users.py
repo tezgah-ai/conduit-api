@@ -29,7 +29,9 @@ def get_by_email(session: Session, email: str) -> User | None:
 
 
 def add(session: Session, user: User) -> None:
+    """Commit sonrası nesne yeniden okunmaz: okuma başarısız olursa istek baştan çalışıp ikinci kez yazardı."""
     session.add(user)
+    session.expire_on_commit = False
     session.commit()
 
 
@@ -48,13 +50,16 @@ def delete_with_content(session: Session, user_id: int) -> bool:
     session.execute(select(Article.id).where(Article.author_id == user_id).order_by(Article.id).with_for_update())
     if session.scalars(select(User.id).where(User.id == user_id).with_for_update()).one_or_none() is None:
         return False
+    # Silme sırası da önemlidir: unfavorite, unfollow ve yorum silme önce asıl satırı, sonra bildirimini siler.
+    # Bildirimler önce silinirse bu isteklerle de deadlock olur.
+    own_articles = select(Article.id).where(Article.author_id == user_id)
+    session.execute(delete(Favorite).where(or_(Favorite.user_id == user_id, Favorite.article_id.in_(own_articles))))
+    session.execute(delete(Follow).where(or_(Follow.follower_id == user_id, Follow.followed_id == user_id)))
+    session.execute(delete(Comment).where(or_(Comment.author_id == user_id, Comment.article_id.in_(own_articles))))
     session.execute(
         delete(Notification).where(or_(Notification.recipient_id == user_id, Notification.actor_id == user_id))
     )
-    session.execute(delete(Favorite).where(Favorite.user_id == user_id))
-    session.execute(delete(Follow).where(or_(Follow.follower_id == user_id, Follow.followed_id == user_id)))
-    session.execute(delete(Comment).where(Comment.author_id == user_id))
-    # Makalelere bağlı yorum, favori ve bildirimleri veritabanı siler (`ON DELETE CASCADE`).
+    # Makalelere bağlı kalan kayıt olursa veritabanı siler (`ON DELETE CASCADE`).
     session.execute(delete(Article).where(Article.author_id == user_id))
     session.execute(delete(User).where(User.id == user_id))
     session.commit()
