@@ -8,6 +8,12 @@ def get(session: Session, comment_id: int) -> Comment | None:
     return session.get(Comment, comment_id)
 
 
+def lock(session: Session, comment_id: int) -> Comment | None:
+    """Satırı transaction sonuna kadar kilitleyip güncel halini okur; yorum silinmişse `None`."""
+    # `populate_existing`: yorum session'a zaten yüklüdür; alanları kilitli satırdan yenilenir.
+    return session.get(Comment, comment_id, with_for_update=True, populate_existing=True)
+
+
 def find_by_article(
     session: Session, article_id: int, include_hidden: bool, owner_id: int | None
 ) -> list[Comment]:
@@ -36,6 +42,12 @@ def add(session: Session, comment: Comment) -> None:
 
 
 def save(session: Session) -> None:
+    session.commit()
+
+
+def save_and_keep_loaded(session: Session) -> None:
+    """Commit sonrası nesneler yeniden okunmaz: o arada silinen yorum da cevapta döner."""
+    session.expire_on_commit = False
     session.commit()
 
 

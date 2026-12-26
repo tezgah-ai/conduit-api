@@ -17,6 +17,7 @@ def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
         "createdAt": timestamp(comment.created_at),
         "updatedAt": timestamp(comment.updated_at),
         "body": comment.body,
+        "editedAt": None if comment.edited_at is None else timestamp(comment.edited_at),
         "hidden": comment.hidden,
         "author": author_profile(comment.author, following),
     }
@@ -47,6 +48,21 @@ def list_comments(
     found = comments.list_for(session, article, viewer)
     followed = follows.following_ids(session, viewer, (comment.author_id for comment in found))
     return {"comments": [_comment(comment, comment.author_id in followed) for comment in found]}
+
+
+@router.put("/articles/{slug}/comments/{comment_id}")
+def update_comment(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, makale, yorum, sahiplik, alanlar.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    # Yalnızca sahibi düzenler; kullanıcı kendini takip edemediği için `following` yanlıştır.
+    return {"comment": _comment(comments.update(session, article, user, comment_id, body))}
 
 
 def _set_hidden(

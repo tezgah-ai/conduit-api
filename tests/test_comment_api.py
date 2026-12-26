@@ -70,6 +70,7 @@ def test_post_comment_returns_created_comment(client, record_property):
         "body": "It takes a Jacobian",
         "author": {"username": "jake", **profile, "following": False},
         "hidden": False,
+        "editedAt": None,
     }
 
 
