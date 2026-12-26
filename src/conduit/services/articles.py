@@ -13,8 +13,8 @@ from conduit.models.user import User
 from conduit.repositories import articles
 from conduit.services.validation import validate_article_create, validate_article_update, validate_pagination
 
-# `GET /api/articles/feed` adresiyle çakışan değerler.
-RESERVED_SLUGS = {"feed"}
+# `GET /api/articles/feed` ve `GET /api/articles/drafts` adresleriyle çakışan değerler.
+RESERVED_SLUGS = {"feed", "drafts"}
 # Slug unique index'te tutulur; çok uzun başlık index sınırını aşmamalıdır.
 MAX_SLUG_LENGTH = 100
 FALLBACK_SLUG = "article"
@@ -47,6 +47,7 @@ def create(session: Session, author: User, body: Any) -> Article:
             description=fields["description"],
             body=fields["body"],
             tag_list=fields["tagList"],
+            draft=fields["draft"],
             author=author,
         )
         try:
@@ -60,12 +61,18 @@ def create(session: Session, author: User, body: Any) -> Article:
             return article
 
 
-def get(session: Session, slug: str) -> Article:
+def get(session: Session, slug: str, viewer: User | None = None) -> Article:
+    """`viewer`ın görebildiği makale; taslak, yazarı dışındakiler için yoktur (404)."""
     # NUL karakteri veritabanına sorulamaz; böyle bir slug zaten yoktur.
     article = None if "\x00" in slug else articles.get_by_slug(session, slug)
-    if article is None:
+    if article is None or (article.draft and (viewer is None or viewer.id != article.author_id)):
         raise ApiError(404, {"article": ["not found"]})
     return article
+
+
+def get_published(session: Session, slug: str) -> Article:
+    """Favori ve yorum alabilen makale; taslak, yazarı için de yoktur (404)."""
+    return get(session, slug)
 
 
 def search(
@@ -90,28 +97,37 @@ def feed(session: Session, user: User, limit: str | None, offset: str | None) ->
     return articles.find_by_followed(session, user.id, page_limit, page_offset)
 
 
+def drafts(session: Session, author: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:
+    """`author`ın taslaklarının istenen sayfası ve toplam taslak sayısı."""
+    page_limit, page_offset = validate_pagination(limit, offset)
+    return articles.find_drafts(session, author.id, page_limit, page_offset)
+
+
 def tags(session: Session) -> list[str]:
     return articles.tags_by_usage(session)
 
 
 def get_own(session: Session, user: User, slug: str) -> Article:
-    """Kullanıcının değiştirebileceği makale: yoksa 404, yazarı başkasıysa 403."""
-    article = get(session, slug)
+    """Kullanıcının değiştirebileceği makale: yoksa ya da başkasının taslağıysa 404, yazarı başkasıysa 403."""
+    article = get(session, slug, user)
     if article.author_id != user.id:
         raise ApiError(403, {"article": ["forbidden"]})
     return article
 
 
 def update(session: Session, article: Article, body: Any) -> Article:
-    """Yalnızca gönderilen alanları değiştirir; `slug` değişmez."""
-    fields = validate_article_update(body)
+    """Yalnızca gönderilen alanları değiştirir; `slug` değişmez. Yayımlamada `created_at` yayım anı olur."""
+    fields = validate_article_update(body, published=not article.draft)
     if not fields:
         return article
     if "tagList" in fields:
         fields["tag_list"] = fields.pop("tagList")
+    publishing = article.draft and fields.get("draft") is False
     for field, value in fields.items():
         setattr(article, field, value)
     article.updated_at = datetime.now(UTC)
+    if publishing:
+        article.created_at = article.updated_at
     articles.save(session)
     return article
 

@@ -21,6 +21,7 @@ def _article_summary(
         "title": article.title,
         "description": article.description,
         "tagList": article.tag_list,
+        "draft": article.draft,
         "createdAt": timestamp(article.created_at),
         "updatedAt": timestamp(article.updated_at),
         "favorited": favorited,
@@ -55,6 +56,20 @@ def list_articles(
     viewer = users.identify(session, authorization)
     found, total = articles.search(session, tag, author, favorited, limit, offset)
     return _article_list_response(session, found, total, viewer)
+
+
+# `/articles/{slug}`den önce tanımlanır; yoksa `drafts` slug sayılır.
+@router.get("/articles/drafts")
+def list_drafts(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    # Kimlik kontrolü parametre doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    found, total = articles.drafts(session, user, limit, offset)
+    return _article_list_response(session, found, total, user)
 
 
 # `/articles/{slug}`den önce tanımlanır; yoksa `feed` slug sayılır.
@@ -104,7 +119,7 @@ def read_article(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, dict[str, Any]]:
     viewer = users.identify(session, authorization)
-    return _article_response(session, articles.get(session, slug), viewer)
+    return _article_response(session, articles.get(session, slug, viewer), viewer)
 
 
 @router.put("/articles/{slug}")
@@ -128,7 +143,7 @@ def favorite_article(
 ) -> dict[str, dict[str, Any]]:
     # Sıra: kimlik, varlık.
     user = users.authenticate(session, authorization)
-    article = articles.get(session, slug)
+    article = articles.get_published(session, slug)
     favorites.favorite(session, user, article)
     return _article_response(session, article, user)
 
@@ -140,7 +155,7 @@ def unfavorite_article(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, dict[str, Any]]:
     user = users.authenticate(session, authorization)
-    article = articles.get(session, slug)
+    article = articles.get_published(session, slug)
     favorites.unfavorite(session, user, article)
     return _article_response(session, article, user)
 
