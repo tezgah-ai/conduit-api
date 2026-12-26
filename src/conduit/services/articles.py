@@ -48,6 +48,7 @@ def create(session: Session, author: User, body: Any) -> Article:
             body=fields["body"],
             tag_list=fields["tagList"],
             draft=fields["draft"],
+            publish_at=fields.get("publishAt"),
             author=author,
         )
         try:
@@ -116,18 +117,25 @@ def get_own(session: Session, user: User, slug: str) -> Article:
 
 
 def update(session: Session, article: Article, body: Any) -> Article:
-    """Yalnızca gönderilen alanları değiştirir; `slug` değişmez. Yayımlamada `created_at` yayım anı olur."""
+    """Yalnızca gönderilen alanları değiştirir; `slug` değişmez.
+
+    `publishAt` taslağı zamanlar, `None` zamanlamayı iptal eder. Yayımlamada zamanlama silinir ve `created_at`
+    yayım anı olur.
+    """
     fields = validate_article_update(body, published=not article.draft)
     if not fields:
         return article
     if "tagList" in fields:
         fields["tag_list"] = fields.pop("tagList")
+    if "publishAt" in fields:
+        fields["publish_at"] = fields.pop("publishAt")
     publishing = article.draft and fields.get("draft") is False
     for field, value in fields.items():
         setattr(article, field, value)
     article.updated_at = datetime.now(UTC)
     if publishing:
         article.created_at = article.updated_at
+        article.publish_at = None
     articles.save(session)
     return article
 

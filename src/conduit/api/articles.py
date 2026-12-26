@@ -22,6 +22,7 @@ def _article_summary(
         "description": article.description,
         "tagList": article.tag_list,
         "draft": article.draft,
+        "publishAt": None if article.publish_at is None else timestamp(article.publish_at),
         "createdAt": timestamp(article.created_at),
         "updatedAt": timestamp(article.updated_at),
         "favorited": favorited,
