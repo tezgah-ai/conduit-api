@@ -11,5 +11,6 @@ router = APIRouter()
 
 # Oturum istemez; `Authorization` header'ı okunmaz.
 @router.get("/tags")
-def list_tags(session: Annotated[Session, Depends(get_session)]) -> dict[str, list[str]]:
-    return {"tags": articles.tags(session)}
+def list_tags(session: Annotated[Session, Depends(get_session)]) -> dict[str, list[str] | dict[str, int]]:
+    counts = articles.tags(session)
+    return {"tags": list(counts), "tagCounts": counts}

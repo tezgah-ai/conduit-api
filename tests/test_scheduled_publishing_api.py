@@ -323,7 +323,7 @@ def test_pending_article_follows_draft_visibility(client, record_property):
         assert response.json() == NOT_FOUND
     assert _get(client, "/api/articles", reader) == EMPTY
     assert _get(client, "/api/articles/feed", reader) == EMPTY
-    assert _get(client, "/api/tags") == {"tags": []}
+    assert _get(client, "/api/tags") == {"tags": [], "tagCounts": {}}
     assert _get(client, "/api/articles/drafts", author)["articlesCount"] == 1
 
 
@@ -359,7 +359,7 @@ def test_due_article_appears_in_feed_tags_and_leaves_drafts(client, session, rec
 
     assert feed["articlesCount"] == 1
     _assert_published_at_due(feed["articles"][0])
-    assert _get(client, "/api/tags") == {"tags": ["t1"]}
+    assert _get(client, "/api/tags") == {"tags": ["t1"], "tagCounts": {"t1": 1}}
     assert _get(client, "/api/articles/drafts", author) == EMPTY
 
 

@@ -189,7 +189,7 @@ def test_tags_ignore_drafts(client, record_property):
     # Taslaklar sayılsaydı `b` öne geçer ve `hidden` listede görünürdü.
     _draft(client, headers, tags=["b", "hidden"])
 
-    assert _get(client, "/api/tags", headers) == {"tags": ["a", "b"]}
+    assert _get(client, "/api/tags", headers) == {"tags": ["a", "b"], "tagCounts": {"a": 1, "b": 1}}
 
 
 # 1.4: taslak yazarı dışındakilere yoktur; favori ve yorum almaz
@@ -435,13 +435,13 @@ def test_draft_moves_from_drafts_to_public_list_when_published(client, record_pr
     slug = _draft(client, headers, "A", tags=["dragons"])["slug"]
     assert _titles(_get(client, "/api/articles/drafts", headers)) == ["A"]
     assert _get(client, "/api/articles") == EMPTY
-    assert _get(client, "/api/tags") == {"tags": []}
+    assert _get(client, "/api/tags") == {"tags": [], "tagCounts": {}}
 
     assert _put(client, headers, slug, draft=False).status_code == 200
 
     assert _get(client, "/api/articles/drafts", headers) == EMPTY
     assert _titles(_get(client, "/api/articles")) == ["A"]
-    assert _get(client, "/api/tags") == {"tags": ["dragons"]}
+    assert _get(client, "/api/tags") == {"tags": ["dragons"], "tagCounts": {"dragons": 1}}
     response = client.post(f"/api/articles/{slug}/favorite", headers=headers)
     assert response.status_code == 200
     assert response.json()["article"]["draft"] is False
