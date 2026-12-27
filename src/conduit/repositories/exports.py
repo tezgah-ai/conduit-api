@@ -1,0 +1,120 @@
+"""Bir kullanıcının dışa aktarılan kayıtları.
+
+Her liste, bağlı makaleyi ve kullanıcıyı da getiren tek sorgudur: sorgu sayısı kayıt sayısıyla artmaz ve okuma
+sırasında silinen bir kayıt sonradan yeniden aranmaz.
+"""
+from sqlalchemy import Row, select
+from sqlalchemy.orm import Session
+
+from conduit.models.article import Article
+from conduit.models.block import Block
+from conduit.models.comment import Comment
+from conduit.models.favorite import Favorite
+from conduit.models.follow import Follow
+from conduit.models.notification import Notification
+from conduit.models.pin import Pin
+from conduit.models.read import ArticleRead
+from conduit.models.read_later import ReadLater
+from conduit.models.user import User
+
+
+def articles(session: Session, user_id: int) -> list[Article]:
+    """Taslaklar dahil kullanıcının makaleleri, eskiden yeniye."""
+    query = select(Article).where(Article.author_id == user_id).order_by(Article.created_at, Article.id)
+    return list(session.scalars(query))
+
+
+def comments(session: Session, user_id: int) -> list[Row[tuple[Comment, str, str]]]:
+    """Gizlenenler dahil kullanıcının yorumları ve makalelerinin `slug`, `title` değerleri, eskiden yeniye."""
+    query = (
+        select(Comment, Article.slug, Article.title)
+        .join(Comment.article)
+        .where(Comment.author_id == user_id)
+        .order_by(Comment.created_at, Comment.id)
+    )
+    return list(session.execute(query))
+
+
+def favorites(session: Session, user_id: int) -> list[Row[tuple[str, str]]]:
+    """Favorilenen makalelerin `(slug, title)` değerleri."""
+    query = (
+        select(Article.slug, Article.title)
+        .join(Favorite, Favorite.article_id == Article.id)
+        .where(Favorite.user_id == user_id)
+        .order_by(Article.created_at, Article.id)
+    )
+    return list(session.execute(query))
+
+
+def read_articles(session: Session, user_id: int) -> list[Row[tuple[str, str]]]:
+    """Oturumluyken okunan makalelerin `(slug, title)` değerleri."""
+    query = (
+        select(Article.slug, Article.title)
+        .join(ArticleRead, ArticleRead.article_id == Article.id)
+        .where(ArticleRead.user_id == user_id)
+        .order_by(ArticleRead.id)
+    )
+    return list(session.execute(query))
+
+
+def read_later_articles(session: Session, user_id: int) -> list[Row[tuple[str, str]]]:
+    """Okuma listesindeki makalelerin `(slug, title)` değerleri, son kaydedilen önce."""
+    query = (
+        select(Article.slug, Article.title)
+        .join(ReadLater, ReadLater.article_id == Article.id)
+        # Taslaklar okuma listesindeki gibi dışarıda kalır.
+        .where(ReadLater.user_id == user_id, Article.draft.is_(False))
+        .order_by(ReadLater.created_at.desc(), Article.id.desc())
+    )
+    return list(session.execute(query))
+
+
+def pinned_article(session: Session, user_id: int) -> Row[tuple[str, str]] | None:
+    """Sabit makalenin `(slug, title)` değerleri; sabit makale yoksa `None`."""
+    query = select(Article.slug, Article.title).join(Pin, Pin.article_id == Article.id).where(Pin.user_id == user_id)
+    return session.execute(query).one_or_none()
+
+
+def following(session: Session, user_id: int) -> list[str]:
+    """Takip edilen kullanıcıların adları."""
+    query = (
+        select(User.username)
+        .join(Follow, Follow.followed_id == User.id)
+        .where(Follow.follower_id == user_id)
+        .order_by(User.username)
+    )
+    return list(session.scalars(query))
+
+
+def followers(session: Session, user_id: int) -> list[str]:
+    """Takipçilerin adları."""
+    query = (
+        select(User.username)
+        .join(Follow, Follow.follower_id == User.id)
+        .where(Follow.followed_id == user_id)
+        .order_by(User.username)
+    )
+    return list(session.scalars(query))
+
+
+def blocked_users(session: Session, user_id: int) -> list[str]:
+    """Engellenen kullanıcıların adları; kullanıcıyı engelleyenler dahil değildir."""
+    query = (
+        select(User.username)
+        .join(Block, Block.blocked_id == User.id)
+        .where(Block.blocker_id == user_id)
+        .order_by(User.username)
+    )
+    return list(session.scalars(query))
+
+
+def notifications(session: Session, user_id: int) -> list[Row[tuple[Notification, str, str | None, str | None]]]:
+    """Bildirimler, eylemi yapanın adı ve varsa makalenin `slug`, `title` değerleri, eskiden yeniye."""
+    query = (
+        select(Notification, User.username, Article.slug, Article.title)
+        .join(Notification.actor)
+        .outerjoin(Notification.article)
+        .where(Notification.recipient_id == user_id)
+        .order_by(Notification.created_at, Notification.id)
+    )
+    return list(session.execute(query))
