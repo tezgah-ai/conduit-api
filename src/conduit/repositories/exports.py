@@ -13,6 +13,7 @@ from conduit.models.follow import Follow
 from conduit.models.notification import Notification
 from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
+from conduit.models.read_later import ReadLater
 from conduit.models.user import User
 
 
@@ -51,6 +52,18 @@ def read_articles(session: Session, user_id: int) -> list[Row[tuple[str, str]]]:
         .join(ArticleRead, ArticleRead.article_id == Article.id)
         .where(ArticleRead.user_id == user_id)
         .order_by(ArticleRead.id)
+    )
+    return list(session.execute(query))
+
+
+def read_later_articles(session: Session, user_id: int) -> list[Row[tuple[str, str]]]:
+    """Okuma listesindeki makalelerin `(slug, title)` değerleri, son kaydedilen önce."""
+    query = (
+        select(Article.slug, Article.title)
+        .join(ReadLater, ReadLater.article_id == Article.id)
+        # Taslaklar okuma listesindeki gibi dışarıda kalır.
+        .where(ReadLater.user_id == user_id, Article.draft.is_(False))
+        .order_by(ReadLater.created_at.desc(), Article.id.desc())
     )
     return list(session.execute(query))
 

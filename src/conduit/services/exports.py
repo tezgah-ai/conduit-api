@@ -26,6 +26,7 @@ class Export:
     followers: list[str]
     notifications: list[Row[tuple[Notification, str, str | None, str | None]]]
     read_articles: list[Row[tuple[str, str]]]
+    read_later_articles: list[Row[tuple[str, str]]]
     pinned_article: Row[tuple[str, str]] | None
 
 
@@ -46,5 +47,6 @@ def collect(session: Session, user: User) -> Export:
         followers=exports.followers(session, user_id),
         notifications=exports.notifications(session, user_id),
         read_articles=exports.read_articles(session, user_id),
+        read_later_articles=exports.read_later_articles(session, user_id),
         pinned_article=exports.pinned_article(session, user_id),
     )
