@@ -6,8 +6,4 @@ class Base(DeclarativeBase):
 
 
 # Model modülleri `Base`'i kullandığı için import'lar sınıf tanımından sonra gelir.
-<<<<<<< HEAD
-from conduit.models import article, comment, favorite, follow, notification, password_reset, user  # noqa: E402, F401
-=======
-from conduit.models import article, comment, favorite, follow, notification, pin, user  # noqa: E402, F401
->>>>>>> origin/main
+from conduit.models import article, comment, favorite, follow, notification, password_reset, pin, user  # noqa: E402, F401
