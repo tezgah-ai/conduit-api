@@ -135,31 +135,32 @@ def tags(session: Session) -> dict[str, int]:
 def get_own(session: Session, user: User, slug: str) -> Article:
     """Kullanıcının değiştirebileceği makale: yoksa ya da başkasının taslağıysa 404, yazarı başkasıysa 403."""
     article = get(session, slug, user)
-    _require_author(user, article)
+    require_author(user, article)
     return article
 
 
-def _require_author(user: User, article: Article) -> None:
+def require_author(user: User, article: Article) -> None:
+    """`user` makalenin yazarı değilse 403 üretir."""
     if article.author_id != user.id:
         raise ApiError(403, {"article": ["forbidden"]})
 
 
 def set_comments_closed(session: Session, user: User, article: Article, closed: bool) -> None:
     """Yalnızca makalenin yazarı değiştirebilir (403); `updated_at` aynı kalır."""
-    _require_author(user, article)
+    require_author(user, article)
     article.comments_closed = closed
     articles.save(session)
 
 
 def pin(session: Session, user: User, article: Article) -> None:
     """Yalnızca makalenin yazarı sabitleyebilir (403); yazarın önceki sabit makalesinin yerini alır."""
-    _require_author(user, article)
+    require_author(user, article)
     pins.replace(session, user.id, article.id)
 
 
 def unpin(session: Session, user: User, article: Article) -> None:
     """Yalnızca makalenin yazarı kaldırabilir (403); makale sabit değilse bir şey değişmez."""
-    _require_author(user, article)
+    require_author(user, article)
     pins.remove(session, user.id, article.id)
 
 

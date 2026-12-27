@@ -8,7 +8,7 @@ from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import Article
 from conduit.models.user import User
-from conduit.services import articles, favorites, follows, users
+from conduit.services import articles, favorites, follows, reads, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -141,6 +141,32 @@ def read_article(
 ) -> dict[str, dict[str, Any]]:
     viewer = users.identify(session, authorization)
     return _article_response(session, articles.get(session, slug, viewer), viewer)
+
+
+@router.post("/articles/{slug}/reads", status_code=status.HTTP_204_NO_CONTENT)
+def record_read(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> Response:
+    # Sıra: yayımlanmış makale, kimlik, `readerId`. Oturum istemez; geçersiz token yok sayılır.
+    article = articles.get_published(session, slug)
+    reads.record(session, article, users.identify(session, authorization), body)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/articles/{slug}/reads")
+def count_reads(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, int]:
+    # Sıra: kimlik, yayımlanmış makale, yazarlık.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    articles.require_author(user, article)
+    return {"readCount": reads.count(session, article)}
 
 
 @router.put("/articles/{slug}")
