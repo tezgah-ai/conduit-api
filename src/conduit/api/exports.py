@@ -64,6 +64,7 @@ def export_response(export: Export) -> dict[str, Any]:
         "favorites": [_reference(*row) for row in export.favorites],
         "following": export.following,
         "followers": export.followers,
+        "blockedUsers": export.blocked_users,
         "notifications": [_notification(*row) for row in export.notifications],
         "readArticles": [_reference(*row) for row in export.read_articles],
         "readLaterArticles": [_reference(*row) for row in export.read_later_articles],

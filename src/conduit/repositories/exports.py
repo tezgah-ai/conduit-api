@@ -7,6 +7,7 @@ from sqlalchemy import Row, select
 from sqlalchemy.orm import Session
 
 from conduit.models.article import Article
+from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
@@ -91,6 +92,17 @@ def followers(session: Session, user_id: int) -> list[str]:
         select(User.username)
         .join(Follow, Follow.follower_id == User.id)
         .where(Follow.followed_id == user_id)
+        .order_by(User.username)
+    )
+    return list(session.scalars(query))
+
+
+def blocked_users(session: Session, user_id: int) -> list[str]:
+    """Engellenen kullanıcıların adları; kullanıcıyı engelleyenler dahil değildir."""
+    query = (
+        select(User.username)
+        .join(Block, Block.blocked_id == User.id)
+        .where(Block.blocker_id == user_id)
         .order_by(User.username)
     )
     return list(session.scalars(query))
