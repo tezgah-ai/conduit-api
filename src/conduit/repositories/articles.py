@@ -10,7 +10,7 @@ from conduit.models.pin import Pin
 from conduit.models.user import User
 
 
-def _publish_due(session: Session) -> None:
+def publish_due(session: Session) -> None:
     """Yayın zamanı gelen taslakları yayımlar; `created_at` ve `updated_at` yayın zamanı olur.
 
     Arka plan işi yoktur: makaleleri okuyan her sorgudan önce çağrılır.
@@ -27,7 +27,7 @@ def _publish_due(session: Session) -> None:
 
 def get_by_slug(session: Session, slug: str) -> Article | None:
     """Güncel ya da eski `slug`'ı bu olan makale."""
-    _publish_due(session)
+    publish_due(session)
     query = select(Article).join(Article.slugs).where(ArticleSlug.slug == slug)
     return session.scalars(query).one_or_none()
 
@@ -116,8 +116,8 @@ def _page(
     by_favorites: bool = False,
     pinned_first: bool = False,
 ) -> tuple[list[Article], int]:
-    _publish_due(session)
-    total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
+    publish_due(session)
+    total =session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
     order = [newest_by.desc(), Article.id.desc()]
     if by_favorites:
         # Favorisi olmayan makalede sayım 0 döner.
@@ -142,7 +142,7 @@ def tags_by_usage(session: Session) -> dict[str, int]:
 
     Anahtarların sırası sayıya göre çoktan aza, eşitlikte alfabetiktir.
     """
-    _publish_due(session)
+    publish_due(session)
     # Makalenin dizisinde etiket tekrar etmez; satır sayısı makale sayısıdır.
     used = select(func.unnest(Article.tag_list).label("tag")).where(Article.draft.is_(False)).subquery()
     query = select(used.c.tag, func.count()).group_by(used.c.tag).order_by(func.count().desc(), used.c.tag)

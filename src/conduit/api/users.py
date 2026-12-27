@@ -3,11 +3,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Depends, Header, Response, status
 from sqlalchemy.orm import Session
 
+from conduit.api.exports import export_response
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.core.security import create_token
 from conduit.models.user import User
-from conduit.services import users
+from conduit.services import exports, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -44,6 +45,14 @@ def read_current_user(
     session: Annotated[Session, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
 ) -> dict[str, dict[str, str | None]]:
     return _user_response(users.authenticate(session, authorization))
+
+
+@router.get("/user/export")
+def export_current_user(
+    session: Annotated[Session, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
+) -> dict[str, Any]:
+    user = users.authenticate(session, authorization)
+    return export_response(exports.collect(session, user))
 
 
 @router.put("/user")
