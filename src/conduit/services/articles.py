@@ -210,7 +210,10 @@ def update(session: Session, article: Article, body: Any) -> Article:
             article.created_at = article.updated_at
             article.publish_at = None
         try:
-            articles.save(session)
+            if publishing:
+                articles.publish(session, article)
+            else:
+                articles.save(session)
         except IntegrityError:
             session.rollback()
             # Aynı anda gelen başka bir istek slug'ı aldıysa yeni slug ile tekrar denenir.

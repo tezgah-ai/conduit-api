@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from conduit.core.errors import ApiError
 from conduit.models.user import User
-from conduit.repositories import blocks, follows, users
+from conduit.repositories import articles, blocks, follows, users
 from conduit.services import notifications
 
 
@@ -12,6 +12,8 @@ def follow(session: Session, follower: User, followed: User) -> None:
     """Tekrarlanabilir; kullanıcının kendini takibi kaydedilmez. İkisinden biri ötekini engelliyorsa 403."""
     if follower.id == followed.id:
         return
+    # Yayın zamanı takipten önce olan makale yeni takipçiye bildirilmez.
+    articles.publish_due(session)
     # Kilit engel kontrolünden önce alınır: aynı anda gelen engelleme takip kaydını kaçırmaz.
     users.lock_pair(session, follower.id, followed.id)
     if blocks.exists_between(session, follower.id, followed.id):
@@ -23,6 +25,8 @@ def follow(session: Session, follower: User, followed: User) -> None:
 
 def unfollow(session: Session, follower: User, followed: User) -> None:
     """Tekrarlanabilir; takip yoksa bir şey değişmez."""
+    # Yayın zamanı takibi bırakmadan önce olan makalenin bildirimi kaybolmaz.
+    articles.publish_due(session)
     follows.remove(session, follower.id, followed.id)
     notifications.unfollowed(session, follower, followed)
     follows.save(session)
