@@ -1,6 +1,6 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Header, Response, status
+from fastapi import APIRouter, Body, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
 
 from conduit.api.formats import author_profile, timestamp
@@ -14,7 +14,11 @@ router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _article_summary(
-    article: Article, following: bool = False, favorited: bool = False, favorites_count: int = 0
+    article: Article,
+    following: bool = False,
+    favorited: bool = False,
+    favorites_count: int = 0,
+    pinned: bool = False,
 ) -> dict[str, Any]:
     """Makalenin `body` dışındaki alanları (listedeki biçim)."""
     return {
@@ -29,6 +33,7 @@ def _article_summary(
         "updatedAt": timestamp(article.updated_at),
         "favorited": favorited,
         "favoritesCount": favorites_count,
+        "pinned": pinned,
         "author": author_profile(article.author, following),
     }
 
@@ -40,6 +45,7 @@ def _article_response(session: Session, article: Article, viewer: User | None) -
         following=follows.is_following(session, viewer, article.author),
         favorited=article.id in favorites.favorited_ids(session, viewer, [article.id]),
         favorites_count=favorites.counts(session, [article.id]).get(article.id, 0),
+        pinned=article.id in articles.pinned_ids(session, [article.id]),
     )
     return {"article": {**summary, "body": article.body}}
 
@@ -58,9 +64,11 @@ def list_articles(
     # Metin olarak alınır: hatalı değer `{"errors": ...}` biçiminde 422 döner.
     limit: str | None = None,
     offset: str | None = None,
+    # Yalnızca `true` değeri, `author` ile birlikte sırayı değiştirir.
+    pinned_first: Annotated[str | None, Query(alias="pinnedFirst")] = None,
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)
-    found, total = articles.search(session, tag, author, favorited, sort, limit, offset, q)
+    found, total = articles.search(session, tag, author, favorited, sort, limit, offset, q, pinned_first)
     return _article_list_response(session, found, total, viewer)
 
 
@@ -94,13 +102,20 @@ def feed_articles(
 
 def _article_list_response(session: Session, found: list[Article], total: int, viewer: User | None) -> dict[str, Any]:
     """Makale listesi cevabı; `viewer` isteği yapan kullanıcıdır, oturum yoksa `None`."""
-    # Takip, favori sayısı ve favori durumu: her biri bütün liste için tek sorgu.
+    # Takip, favori sayısı, favori durumu ve sabitlenme: her biri bütün liste için tek sorgu.
     followed = follows.following_ids(session, viewer, (article.author_id for article in found))
     ids = [article.id for article in found]
     counts = favorites.counts(session, ids)
     marked = favorites.favorited_ids(session, viewer, ids)
+    pinned = articles.pinned_ids(session, ids)
     summaries = [
-        _article_summary(article, article.author_id in followed, article.id in marked, counts.get(article.id, 0))
+        _article_summary(
+            article,
+            following=article.author_id in followed,
+            favorited=article.id in marked,
+            favorites_count=counts.get(article.id, 0),
+            pinned=article.id in pinned,
+        )
         for article in found
     ]
     return {"articles": summaries, "articlesCount": total}
@@ -192,6 +207,33 @@ def open_comments(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, dict[str, Any]]:
     return _set_comments_closed(session, authorization, slug, False)
+
+
+def _set_pinned(session: Session, authorization: str | None, slug: str, pinned: bool) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, yayımlanmış makale, yazarlık.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    change = articles.pin if pinned else articles.unpin
+    change(session, user, article)
+    return _article_response(session, article, user)
+
+
+@router.post("/articles/{slug}/pin")
+def pin_article(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_pinned(session, authorization, slug, True)
+
+
+@router.delete("/articles/{slug}/pin")
+def unpin_article(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_pinned(session, authorization, slug, False)
 
 
 @router.delete("/articles/{slug}", status_code=status.HTTP_204_NO_CONTENT)
