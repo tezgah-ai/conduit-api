@@ -7,7 +7,7 @@ from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.user import User
-from conduit.repositories import comments
+from conduit.repositories import blocks, comments
 from conduit.services import notifications
 from conduit.services.validation import validate_comment_create
 
@@ -25,9 +25,11 @@ def _parse_id(value: str) -> int | None:
 
 
 def create(session: Session, article: Article, author: User, body: Any) -> Comment:
-    """Sıra: makale yorumlara kapalıysa 403, sonra alanlar."""
+    """Sıra: makale yorumlara kapalıysa 403, makalenin yazarı yorum yazanı engellediyse 403, sonra alanlar."""
     if article.comments_closed:
         raise ApiError(403, {"comments": ["closed"]})
+    if blocks.is_blocking(session, article.author_id, author.id):
+        raise ApiError(403, {"comments": ["blocked"]})
     fields = validate_comment_create(body)
     comment = Comment(body=fields["body"], article=article, author=author)
     comments.add(session, comment)
@@ -58,13 +60,16 @@ def _get(session: Session, article: Article, comment_id: str) -> Comment:
 
 
 def update(session: Session, article: Article, user: User, comment_id: str, body: Any) -> Comment:
-    """Sıra: yorum bu makalede yoksa 404, sahibi başkasıysa 403, sonra alanlar.
+    """Sıra: yorum bu makalede yoksa 404, sahibi başkasıysa ya da makalenin yazarı sahibini engellediyse 403,
+    sonra alanlar.
 
     Metin aynıysa yorum değişmez.
     """
     comment = _get(session, article, comment_id)
     if comment.author_id != user.id:
         raise ApiError(403, {"comment": ["forbidden"]})
+    if blocks.is_blocking(session, article.author_id, user.id):
+        raise ApiError(403, {"comment": ["blocked"]})
     fields = validate_comment_create(body)
     # Kilit: yorum bu arada silinmiş olabilir; metin de güncel haliyle karşılaştırılır.
     comment = comments.lock(session, comment.id)

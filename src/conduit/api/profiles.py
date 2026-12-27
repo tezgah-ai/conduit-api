@@ -7,19 +7,21 @@ from conduit.api.formats import author_profile
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.user import User
-from conduit.services import follows, users
+from conduit.services import blocks, follows, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _profile_response(session: Session, viewer: User | None, user: User) -> dict[str, dict[str, Any]]:
     profile = author_profile(user, follows.is_following(session, viewer, user))
-    # Sayı yalnızca profil cevabında bulunur; `author` nesnelerine eklenmez.
-    return {"profile": {**profile, "followersCount": follows.followers_count(session, user)}}
+    # Sayı ve engel durumu yalnızca profil cevabında bulunur; `author` nesnelerine eklenmez.
+    followers = follows.followers_count(session, user)
+    blocking = blocks.is_blocking(session, viewer, user)
+    return {"profile": {**profile, "followersCount": followers, "blocking": blocking}}
 
 
 # Username `/` içerebildiği için path parametreleri `:path` ile alınır.
-# Oturum istemez; geçerli token yalnızca `following` değerini belirler.
+# Oturum istemez; geçerli token yalnızca `following` ve `blocking` değerlerini belirler.
 @router.get("/profiles/{username:path}")
 def read_profile(
     username: str,
@@ -52,4 +54,29 @@ def unfollow_profile(
     viewer = users.authenticate(session, authorization)
     user = users.get_by_username(session, username)
     follows.unfollow(session, viewer, user)
+    return _profile_response(session, viewer, user)
+
+
+@router.post("/profiles/{username:path}/block")
+def block_profile(
+    username: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    # Kimlik kontrolü kullanıcı kontrolünden önce yapılır.
+    viewer = users.authenticate(session, authorization)
+    user = users.get_by_username(session, username)
+    blocks.block(session, viewer, user)
+    return _profile_response(session, viewer, user)
+
+
+@router.delete("/profiles/{username:path}/block")
+def unblock_profile(
+    username: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    viewer = users.authenticate(session, authorization)
+    user = users.get_by_username(session, username)
+    blocks.unblock(session, viewer, user)
     return _profile_response(session, viewer, user)

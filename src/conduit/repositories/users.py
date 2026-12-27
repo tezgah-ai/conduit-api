@@ -40,6 +40,16 @@ def lock_ids_by_usernames_ignoring_case(session: Session, usernames: list[str]) 
     return {found: user_id for found, user_id in session.execute(query)}
 
 
+def lock_pair(session: Session, first_id: int, second_id: int) -> None:
+    """İki kullanıcıyı transaction sonuna kadar kilitler: aynı ikilinin engelleme ve takip istekleri sıraya girer.
+
+    Kilit sırası id sırasıdır; ters yönden gelen istekle deadlock olmaz. Bu kullanıcılara bağlanan başka
+    kayıtların yazılmasını (`FOR KEY SHARE`) bekletmez.
+    """
+    query = select(User.id).where(User.id.in_([first_id, second_id])).order_by(User.id)
+    session.execute(query.with_for_update(key_share=True))
+
+
 def get_by_email(session: Session, email: str) -> User | None:
     """Harf büyüklüğüne bakmadan arar."""
     return session.scalars(select(User).where(func.lower(User.email) == func.lower(email))).one_or_none()
