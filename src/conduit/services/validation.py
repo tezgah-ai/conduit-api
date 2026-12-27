@@ -17,6 +17,8 @@ MAX_LENGTHS = {"username": 100, "email": 254}
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
 MAX_READER_ID_LENGTH = 64
+# Okuma ilerlemesi yüzdesinin en büyük değeri.
+MAX_PROGRESS = 100
 # Arama metninin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_SEARCH_LENGTH = 100
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
@@ -229,6 +231,19 @@ def validate_reader_id(body: Any) -> str:
     else:
         return value
     raise ApiError(422, {"readerId": [error]})
+
+
+def validate_progress(body: Any) -> int:
+    """Gövdedeki `progress`; 0-100 arası tam sayı değilse 422 üretir."""
+    value = body.get("progress") if isinstance(body, dict) else None
+    if value is None:
+        error = BLANK
+    # `bool`, `int`in alt sınıfıdır; `true` sayı sayılmaz.
+    elif type(value) is not int or not 0 <= value <= MAX_PROGRESS:
+        error = INVALID
+    else:
+        return value
+    raise ApiError(422, {"progress": [error]})
 
 
 def validate_comment_create(body: Any) -> dict[str, str]:
