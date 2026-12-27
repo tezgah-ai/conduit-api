@@ -8,7 +8,7 @@ from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import Article
 from conduit.models.user import User
-from conduit.services import articles, favorites, follows, reads, users
+from conduit.services import articles, favorites, follows, read_later, reads, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -19,6 +19,7 @@ def _article_summary(
     favorited: bool = False,
     favorites_count: int = 0,
     pinned: bool = False,
+    saved: bool = False,
 ) -> dict[str, Any]:
     """Makalenin `body` dışındaki alanları (listedeki biçim)."""
     return {
@@ -34,6 +35,7 @@ def _article_summary(
         "favorited": favorited,
         "favoritesCount": favorites_count,
         "pinned": pinned,
+        "readLater": saved,
         "author": author_profile(article.author, following),
     }
 
@@ -46,6 +48,7 @@ def _article_response(session: Session, article: Article, viewer: User | None) -
         favorited=article.id in favorites.favorited_ids(session, viewer, [article.id]),
         favorites_count=favorites.counts(session, [article.id]).get(article.id, 0),
         pinned=article.id in articles.pinned_ids(session, [article.id]),
+        saved=article.id in read_later.saved_ids(session, viewer, [article.id]),
     )
     return {"article": {**summary, "body": article.body}}
 
@@ -100,14 +103,28 @@ def feed_articles(
     return _article_list_response(session, found, total, user)
 
 
+@router.get("/user/read-later")
+def list_read_later(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    # Kimlik kontrolü parametre doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    found, total = articles.read_later(session, user, limit, offset)
+    return _article_list_response(session, found, total, user)
+
+
 def _article_list_response(session: Session, found: list[Article], total: int, viewer: User | None) -> dict[str, Any]:
     """Makale listesi cevabı; `viewer` isteği yapan kullanıcıdır, oturum yoksa `None`."""
-    # Takip, favori sayısı, favori durumu ve sabitlenme: her biri bütün liste için tek sorgu.
+    # Takip, favori sayısı, favori durumu, sabitlenme ve okuma listesi: her biri bütün liste için tek sorgu.
     followed = follows.following_ids(session, viewer, (article.author_id for article in found))
     ids = [article.id for article in found]
     counts = favorites.counts(session, ids)
     marked = favorites.favorited_ids(session, viewer, ids)
     pinned = articles.pinned_ids(session, ids)
+    saved = read_later.saved_ids(session, viewer, ids)
     summaries = [
         _article_summary(
             article,
@@ -115,6 +132,7 @@ def _article_list_response(session: Session, found: list[Article], total: int, v
             favorited=article.id in marked,
             favorites_count=counts.get(article.id, 0),
             pinned=article.id in pinned,
+            saved=article.id in saved,
         )
         for article in found
     ]
@@ -260,6 +278,31 @@ def unpin_article(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, dict[str, Any]]:
     return _set_pinned(session, authorization, slug, False)
+
+
+@router.post("/articles/{slug}/read-later")
+def save_for_later(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, yayımlanmış makale.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    read_later.save(session, user, article)
+    return _article_response(session, article, user)
+
+
+@router.delete("/articles/{slug}/read-later")
+def remove_from_read_later(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    read_later.remove(session, user, article)
+    return _article_response(session, article, user)
 
 
 @router.delete("/articles/{slug}", status_code=status.HTTP_204_NO_CONTENT)
