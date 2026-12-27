@@ -8,7 +8,7 @@ from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
 from conduit.models.user import User
-from conduit.repositories import notifications, users
+from conduit.repositories import blocks, notifications, users
 from conduit.services.mentions import find_candidate_batches
 from conduit.services.validation import validate_pagination
 
@@ -21,8 +21,8 @@ def followed(session: Session, follower: User, followed_user: User) -> None:
 
 
 def favorited(session: Session, user: User, article: Article) -> None:
-    """Yazarın kendi favorisi bildirilmez."""
-    if article.author_id != user.id:
+    """Yazarın kendi favorisi ve yazarın engellediği kullanıcının favorisi bildirilmez."""
+    if article.author_id != user.id and not blocks.is_blocking(session, article.author_id, user.id):
         notifications.add(session, article.author_id, user.id, "favorite", article.id)
 
 
@@ -36,7 +36,7 @@ def commented(session: Session, comment: Comment) -> None:
 def mentioned(session: Session, comment: Comment) -> None:
     """Yorumda etiketlenen ilk `MAX_MENTIONS` kullanıcının her birine bir bildirim.
 
-    Yorumu yazan ve makalenin yazarı (yorum bildirimini alır) atlanır ve sınıra girmez.
+    Yorumu yazan, onu engelleyenler ve makalenin yazarı (yorum bildirimini alır) atlanır ve sınıra girmez.
     """
     skipped = {comment.author_id, comment.article.author_id}
     # `dict` metindeki sırayı korur ve tekrarları birler.
@@ -46,7 +46,9 @@ def mentioned(session: Session, comment: Comment) -> None:
         ids = users.lock_ids_by_usernames_ignoring_case(session, names)
         # Her etiket eşleşen en uzun ada gider.
         matched = (next((ids[name] for name in options if name in ids), None) for options in batch)
-        recipients.update(dict.fromkeys(i for i in matched if i is not None and i not in skipped))
+        found = [i for i in matched if i is not None and i not in skipped]
+        blockers = blocks.blockers_among(session, comment.author_id, set(found)) if found else set()
+        recipients.update(dict.fromkeys(i for i in found if i not in blockers))
         if len(recipients) >= MAX_MENTIONS:
             break
     for recipient_id in list(recipients)[:MAX_MENTIONS]:
