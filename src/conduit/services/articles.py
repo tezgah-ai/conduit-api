@@ -1,6 +1,7 @@
 import re
 import secrets
 import unicodedata
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.user import User
-from conduit.repositories import articles
+from conduit.repositories import articles, pins
 from conduit.services.validation import validate_article_create, validate_article_update, validate_pagination, validate_search
 
 # `GET /api/articles/feed` ve `GET /api/articles/drafts` adresleriyle çakışan değerler.
@@ -97,10 +98,12 @@ def search(
     limit: str | None,
     offset: str | None,
     q: str | None = None,
+    pinned_first: str | None = None,
 ) -> tuple[list[Article], int]:
     """Listenin istenen sayfası ve süzgece uyan toplam makale sayısı.
 
     `q` boşluklardan kelimelere ayrılır; her kelime makalede aranır.
+    `pinned_first` yalnızca `true` olup `author` da verildiğinde yazarın sabit makalesini öne alır.
     """
     page_limit, page_offset = validate_pagination(limit, offset)
     text = validate_search(q)
@@ -109,7 +112,8 @@ def search(
         return [], 0
     words = [] if text is None else text.split()
     by_favorites = sort == "favorites"
-    return articles.find(session, tag, author, favorited, words, by_favorites, page_limit, page_offset)
+    on_top = author is not None and pinned_first == "true"
+    return articles.find(session, tag, author, favorited, words, by_favorites, on_top, page_limit, page_offset)
 
 
 def feed(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:
@@ -145,6 +149,26 @@ def set_comments_closed(session: Session, user: User, article: Article, closed: 
     _require_author(user, article)
     article.comments_closed = closed
     articles.save(session)
+
+
+def pin(session: Session, user: User, article: Article) -> None:
+    """Yalnızca makalenin yazarı sabitleyebilir (403); yazarın önceki sabit makalesinin yerini alır."""
+    _require_author(user, article)
+    pins.replace(session, user.id, article.id)
+
+
+def unpin(session: Session, user: User, article: Article) -> None:
+    """Yalnızca makalenin yazarı kaldırabilir (403); makale sabit değilse bir şey değişmez."""
+    _require_author(user, article)
+    pins.remove(session, user.id, article.id)
+
+
+def pinned_ids(session: Session, article_ids: Iterable[int]) -> set[int]:
+    """`article_ids` içinden yazarının sabitlediği makaleler."""
+    ids = set(article_ids)
+    if not ids:
+        return set()
+    return pins.pinned_among(session, ids)
 
 
 def update(session: Session, article: Article, body: Any) -> Article:

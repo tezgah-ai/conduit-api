@@ -6,6 +6,7 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 from conduit.models.article import Article, ArticleSlug
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
+from conduit.models.pin import Pin
 from conduit.models.user import User
 
 
@@ -73,12 +74,14 @@ def find(
     favorited: str | None,
     words: list[str],
     by_favorites: bool,
+    pinned_first: bool,
     limit: int,
     offset: int,
 ) -> tuple[list[Article], int]:
     """Süzgece uyan yayımlanmış makalelerin istenen dilimi ve süzgece uyan toplam sayı.
 
     Sıra en yeniden eskiyedir; `by_favorites` ise önce favori sayısı çok olan gelir.
+    `pinned_first` ise sabit makale bu sıranın önüne geçer.
     """
     conditions = [Article.draft.is_(False)]
     if tag is not None:
@@ -89,7 +92,7 @@ def find(
         by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
         conditions.append(Article.id.in_(by_user))
     conditions.extend(_contains_word(word) for word in words)
-    return _page(session, conditions, limit, offset, by_favorites=by_favorites)
+    return _page(session, conditions, limit, offset, by_favorites=by_favorites, pinned_first=pinned_first)
 
 
 def find_by_followed(session: Session, follower_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
@@ -111,6 +114,7 @@ def _page(
     offset: int,
     newest_by: InstrumentedAttribute[datetime] = Article.created_at,
     by_favorites: bool = False,
+    pinned_first: bool = False,
 ) -> tuple[list[Article], int]:
     _publish_due(session)
     total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
@@ -119,6 +123,8 @@ def _page(
         # Favorisi olmayan makalede sayım 0 döner.
         favorites_count = select(func.count()).select_from(Favorite).where(Favorite.article_id == Article.id)
         order.insert(0, favorites_count.scalar_subquery().desc())
+    if pinned_first:
+        order.insert(0, select(Pin.article_id).where(Pin.article_id == Article.id).exists().desc())
     query = (
         select(Article)
         .where(*conditions)
