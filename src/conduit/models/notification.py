@@ -16,7 +16,7 @@ class Notification(Base):
     """`actor_id` kullanıcısının eylemi `recipient_id` kullanıcısına bildirilir."""
 
     __tablename__ = "notifications"
-    # Aynı takip ve aynı favori için tek kayıt olur; her yorumun kendi kaydı vardır.
+    # Aynı takip ve aynı favori için tek kayıt olur; her yorumun kendi kayıtları vardır.
     __table_args__ = (
         Index(
             "uq_notifications_follow",
@@ -37,7 +37,7 @@ class Notification(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     recipient_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    # `follow`, `favorite` ya da `comment`.
+    # `follow`, `favorite`, `comment` ya da `mention`.
     type: Mapped[str] = mapped_column(Text)
     # Takipte boştur. Makale ya da yorum silinince bildirimi veritabanı siler.
     article_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), index=True)

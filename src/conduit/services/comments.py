@@ -32,6 +32,7 @@ def create(session: Session, article: Article, author: User, body: Any) -> Comme
     comment = Comment(body=fields["body"], article=article, author=author)
     comments.add(session, comment)
     notifications.commented(session, comment)
+    notifications.mentioned(session, comment)
     # Yeniden okuma yapılmaz: o arada silinen yorum için istek baştan çalışıp yorumu ikinci kez yazardı.
     comments.save_and_keep_loaded(session)
     return comment
