@@ -20,6 +20,7 @@ FIELDS = {
     "favorites",
     "following",
     "followers",
+    "blockedUsers",
     "notifications",
     "readArticles",
     "readLaterArticles",
@@ -31,6 +32,7 @@ LISTS = (
     "favorites",
     "following",
     "followers",
+    "blockedUsers",
     "notifications",
     "readArticles",
     "readLaterArticles",
@@ -74,6 +76,10 @@ def _comment(client, headers, slug, body="yorum"):
 
 def _follow(client, headers, username):
     assert client.post(f"/api/profiles/{username}/follow", headers=headers).status_code == 200
+
+
+def _block(client, headers, username):
+    assert client.post(f"/api/profiles/{username}/block", headers=headers).status_code == 200
 
 
 def _favorite(client, headers, slug):
@@ -445,6 +451,9 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         _comment(client, other, own)
         _favorite(client, other, own)
         _pin(client, headers, own)
+        # Engel takipleri kaldırdığı için engellenen ayrı bir kullanıcıdır.
+        _register(client, f"blocked{number}")
+        _block(client, headers, f"blocked{number}")
 
     def measure():
         statements = []
@@ -470,3 +479,25 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
     assert few == {**dict.fromkeys(LISTS, 2), "notifications": 6}
     assert many == {**dict.fromkeys(LISTS, 7), "notifications": 21}
     assert many_count <= few_count
+
+
+# 1.7: engellenen kullanıcılar
+
+
+def test_export_has_every_blocked_username_sorted_without_blockers(client, record_property):
+    record_property("wi", "add-data-export#1.7")
+    headers = _register(client)
+    blocker = _register(client, "ayse")
+    names = [f"veli{number:02}" for number in range(21)]
+    # Kayıt ve engelleme sırası username sırasından farklıdır.
+    for number in range(21):
+        _register(client, names[number * 8 % 21])
+    for number in range(21):
+        _block(client, headers, names[number * 5 % 21])
+    _block(client, blocker, "ali")
+
+    response = client.get("/api/user/export", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["blockedUsers"] == names
+    assert "ayse" not in response.text
