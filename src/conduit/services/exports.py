@@ -1,0 +1,54 @@
+"""Kullanıcının kendi verilerini dışa aktarması."""
+from dataclasses import dataclass
+
+from sqlalchemy import Row
+from sqlalchemy.orm import Session
+
+from conduit.models.article import Article
+from conduit.models.comment import Comment
+from conduit.models.notification import Notification
+from conduit.models.user import User
+from conduit.repositories import articles, exports
+
+
+@dataclass
+class Export:
+    """Kullanıcıyla ilgili tutulan kayıtlar; alanların biçimi `repositories.exports` fonksiyonlarındaki gibidir."""
+
+    username: str
+    email: str
+    bio: str | None
+    image: str | None
+    articles: list[Article]
+    comments: list[Row[tuple[Comment, str, str]]]
+    favorites: list[Row[tuple[str, str]]]
+    following: list[str]
+    followers: list[str]
+    blocked_users: list[str]
+    notifications: list[Row[tuple[Notification, str, str | None, str | None]]]
+    read_articles: list[Row[tuple[str, str]]]
+    read_later_articles: list[Row[tuple[str, str]]]
+    pinned_article: Row[tuple[str, str]] | None
+
+
+def collect(session: Session, user: User) -> Export:
+    """Yalnızca `user`ın kayıtları. Bildirimleri okunmuş yapmaz, okuma saymaz."""
+    # Zamanı gelen taslaklar öteki makale okumalarındaki gibi yayımlanmış görünür.
+    articles.publish_due(session)
+    user_id = user.id
+    return Export(
+        username=user.username,
+        email=user.email,
+        bio=user.bio,
+        image=user.image,
+        articles=exports.articles(session, user_id),
+        comments=exports.comments(session, user_id),
+        favorites=exports.favorites(session, user_id),
+        following=exports.following(session, user_id),
+        followers=exports.followers(session, user_id),
+        blocked_users=exports.blocked_users(session, user_id),
+        notifications=exports.notifications(session, user_id),
+        read_articles=exports.read_articles(session, user_id),
+        read_later_articles=exports.read_later_articles(session, user_id),
+        pinned_article=exports.pinned_article(session, user_id),
+    )

@@ -1,0 +1,73 @@
+"""Dışa aktarma cevabının biçimi."""
+from datetime import UTC, datetime
+from typing import Any
+
+from conduit.api.formats import timestamp
+from conduit.models.article import Article
+from conduit.models.comment import Comment
+from conduit.models.notification import Notification
+from conduit.services.exports import Export
+
+
+def _optional_timestamp(value: datetime | None) -> str | None:
+    return None if value is None else timestamp(value)
+
+
+def _reference(slug: str, title: str) -> dict[str, str]:
+    return {"slug": slug, "title": title}
+
+
+def _article(article: Article) -> dict[str, Any]:
+    return {
+        "slug": article.slug,
+        "title": article.title,
+        "description": article.description,
+        "body": article.body,
+        "tagList": article.tag_list,
+        "draft": article.draft,
+        "publishAt": _optional_timestamp(article.publish_at),
+        "commentsClosed": article.comments_closed,
+        "createdAt": timestamp(article.created_at),
+        "updatedAt": timestamp(article.updated_at),
+    }
+
+
+def _comment(comment: Comment, slug: str, title: str) -> dict[str, Any]:
+    return {
+        "id": comment.id,
+        "body": comment.body,
+        "createdAt": timestamp(comment.created_at),
+        "updatedAt": timestamp(comment.updated_at),
+        "editedAt": _optional_timestamp(comment.edited_at),
+        "hidden": comment.hidden,
+        "parentId": comment.parent_id,
+        "article": _reference(slug, title),
+    }
+
+
+def _notification(notification: Notification, actor: str, slug: str | None, title: str | None) -> dict[str, Any]:
+    return {
+        "type": notification.type,
+        "actor": actor,
+        "article": None if slug is None else _reference(slug, title),
+        "createdAt": timestamp(notification.created_at),
+        "read": notification.read,
+    }
+
+
+def export_response(export: Export) -> dict[str, Any]:
+    pinned = export.pinned_article
+    return {
+        "exportedAt": timestamp(datetime.now(UTC)),
+        "user": {"username": export.username, "email": export.email, "bio": export.bio, "image": export.image},
+        "articles": [_article(article) for article in export.articles],
+        "comments": [_comment(*row) for row in export.comments],
+        "favorites": [_reference(*row) for row in export.favorites],
+        "following": export.following,
+        "followers": export.followers,
+        "blockedUsers": export.blocked_users,
+        "notifications": [_notification(*row) for row in export.notifications],
+        "readArticles": [_reference(*row) for row in export.read_articles],
+        "readLaterArticles": [_reference(*row) for row in export.read_later_articles],
+        "pinnedArticle": None if pinned is None else _reference(*pinned),
+    }
