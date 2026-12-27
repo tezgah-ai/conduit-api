@@ -128,7 +128,7 @@ def drafts(session: Session, author: User, limit: str | None, offset: str | None
     return articles.find_drafts(session, author.id, page_limit, page_offset)
 
 
-def tags(session: Session) -> list[str]:
+def tags(session: Session) -> dict[str, int]:
     return articles.tags_by_usage(session)
 
 

@@ -267,7 +267,7 @@ def test_delete_user_removes_own_records_and_keeps_others(client, connection, re
         "follows": [("third", "other")],
         "notifications": [("other", "third", "comment"), ("other", "third", "favorite"), ("other", "third", "follow")],
     }
-    assert client.get("/api/tags").json() == {"tags": ["kept"]}
+    assert client.get("/api/tags").json() == {"tags": ["kept"], "tagCounts": {"kept": 1}}
 
 
 def test_failed_delete_leaves_every_record(client, connection, record_property):

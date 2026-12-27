@@ -137,13 +137,16 @@ def _page(
     return list(session.scalars(query)), total
 
 
-def tags_by_usage(session: Session) -> list[str]:
-    """Yayımlanmış makalelerin etiketleri: kullanan makale sayısına göre çoktan aza, eşitlikte alfabetik."""
+def tags_by_usage(session: Session) -> dict[str, int]:
+    """Yayımlanmış makalelerin etiketleri ve her etiketi kullanan makale sayısı.
+
+    Anahtarların sırası sayıya göre çoktan aza, eşitlikte alfabetiktir.
+    """
     _publish_due(session)
     # Makalenin dizisinde etiket tekrar etmez; satır sayısı makale sayısıdır.
     used = select(func.unnest(Article.tag_list).label("tag")).where(Article.draft.is_(False)).subquery()
-    query = select(used.c.tag).group_by(used.c.tag).order_by(func.count().desc(), used.c.tag)
-    return list(session.scalars(query))
+    query = select(used.c.tag, func.count()).group_by(used.c.tag).order_by(func.count().desc(), used.c.tag)
+    return {tag: count for tag, count in session.execute(query)}
 
 
 def add(session: Session, article: Article) -> None:

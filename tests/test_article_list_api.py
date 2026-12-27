@@ -188,7 +188,7 @@ def test_tags_without_articles_is_empty_and_needs_no_session(client, record_prop
     response = client.get("/api/tags", headers=headers)
 
     assert response.status_code == 200
-    assert response.json() == {"tags": []}
+    assert response.json() == {"tags": [], "tagCounts": {}}
 
 
 def test_tags_are_unique_and_ordered_by_usage_then_name(client, record_property):
@@ -200,7 +200,7 @@ def test_tags_are_unique_and_ordered_by_usage_then_name(client, record_property)
     _create(client, headers, tags=["b"])
     _create(client, headers)
 
-    assert _tags(client) == {"tags": ["b", "a", "c", "d"]}
+    assert _tags(client) == {"tags": ["b", "a", "c", "d"], "tagCounts": {"b": 2, "a": 1, "c": 1, "d": 1}}
 
 
 def test_tags_follow_article_update_and_delete(client, record_property):
@@ -216,4 +216,4 @@ def test_tags_follow_article_update_and_delete(client, record_property):
     assert response.status_code == 200
     assert client.delete(f"/api/articles/{deleted['slug']}", headers=headers).status_code == 204
 
-    assert _tags(client) == {"tags": ["kept", "new"]}
+    assert _tags(client) == {"tags": ["kept", "new"], "tagCounts": {"kept": 1, "new": 1}}
