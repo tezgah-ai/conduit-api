@@ -49,6 +49,7 @@ def _populate(usernames):
     theirs = _article(other, f"{other_name} article")
     _post(f"/api/articles/{theirs}/favorite", me)
     _post(f"/api/articles/{theirs}/reads", me, 204)
+    _post(f"/api/articles/{theirs}/read-later", me)
     _post(f"/api/articles/{theirs}/comments", me, 201, json={"comment": {"body": "x"}})
     _post(f"/api/articles/{theirs}/comments", other, 201, json={"comment": {"body": f"@{me_name}"}})
     _post(f"/api/articles/{mine}/pin", me)

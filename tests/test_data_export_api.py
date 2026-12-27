@@ -22,9 +22,19 @@ FIELDS = {
     "followers",
     "notifications",
     "readArticles",
+    "readLaterArticles",
     "pinnedArticle",
 }
-LISTS = ("articles", "comments", "favorites", "following", "followers", "notifications", "readArticles")
+LISTS = (
+    "articles",
+    "comments",
+    "favorites",
+    "following",
+    "followers",
+    "notifications",
+    "readArticles",
+    "readLaterArticles",
+)
 ARTICLE_FIELDS = (
     "slug",
     "title",
@@ -428,6 +438,7 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         own = _article(client, headers, f"kendi {number}", tagList=[name])["slug"]
         _favorite(client, headers, theirs)
         _read(client, headers, theirs)
+        assert client.post(f"/api/articles/{theirs}/read-later", headers=headers).status_code == 200
         _comment(client, headers, theirs)
         _follow(client, headers, name)
         _follow(client, other, "ali")
