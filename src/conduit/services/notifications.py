@@ -8,7 +8,7 @@ from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
 from conduit.models.user import User
-from conduit.repositories import blocks, notifications, users
+from conduit.repositories import articles, blocks, notifications, users
 from conduit.services.mentions import find_candidate_batches
 from conduit.services.validation import validate_pagination
 
@@ -82,10 +82,12 @@ def unfavorited(session: Session, user: User, article: Article) -> None:
 def page(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Notification], int, int]:
     """`user`ın bildirimlerinin istenen sayfası, toplam sayı ve okunmamış sayı."""
     page_limit, page_offset = validate_pagination(limit, offset)
+    articles.publish_due(session)
     found = notifications.find_by_recipient(session, user.id, page_limit, page_offset)
     total, unread = notifications.counts(session, user.id)
     return found, total, unread
 
 
 def mark_all_read(session: Session, user: User) -> None:
+    articles.publish_due(session)
     notifications.mark_all_read(session, user.id)

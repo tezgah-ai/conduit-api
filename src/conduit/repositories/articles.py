@@ -9,12 +9,14 @@ from conduit.models.follow import Follow
 from conduit.models.pin import Pin
 from conduit.models.read_later import ReadLater
 from conduit.models.user import User
+from conduit.repositories import notifications
 
 
 def publish_due(session: Session) -> None:
     """Yayın zamanı gelen taslakları yayımlar; `created_at` ve `updated_at` yayın zamanı olur.
 
-    Arka plan işi yoktur: makaleleri okuyan her sorgudan önce çağrılır.
+    Yalnızca bu çağrının yayımladığı makaleler takipçilere bildirilir; yayımlanan varsa commit eder.
+    Arka plan işi yoktur: makaleleri ya da bildirimleri okuyan ve takibi değiştiren işlemlerden önce çağrılır.
     """
     query = (
         update(Article)
@@ -22,7 +24,9 @@ def publish_due(session: Session) -> None:
         # Sağ taraftaki `publish_at` satırın güncellemeden önceki değeridir.
         .values(draft=False, created_at=Article.publish_at, updated_at=Article.publish_at, publish_at=None)
     )
-    if session.execute(query).rowcount:
+    published = list(session.scalars(query.returning(Article.id)))
+    if published:
+        notifications.add_for_followers(session, published)
         session.commit()
 
 
@@ -159,9 +163,22 @@ def tags_by_usage(session: Session) -> dict[str, int]:
 
 
 def add(session: Session, article: Article) -> None:
-    """Commit sonrası nesne yeniden okunmaz: okuma başarısız olursa istek baştan çalışıp ikinci kez yazardı."""
+    """Yayımlanmış makale takipçilere aynı transaction'da bildirilir; taslak bildirilmez.
+
+    Commit sonrası nesne yeniden okunmaz: okuma başarısız olursa istek baştan çalışıp ikinci kez yazardı.
+    """
     session.add(article)
+    session.flush()
+    if not article.draft:
+        notifications.add_for_followers(session, [article.id])
     session.expire_on_commit = False
+    session.commit()
+
+
+def publish(session: Session, article: Article) -> None:
+    """Taslaktan yayıma geçen makaleyi ve takipçi bildirimlerini birlikte kalıcı yapar."""
+    session.flush()
+    notifications.add_for_followers(session, [article.id])
     session.commit()
 
 

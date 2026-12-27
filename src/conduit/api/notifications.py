@@ -5,10 +5,11 @@ from sqlalchemy.orm import Session
 
 from conduit.api.formats import timestamp
 from conduit.core.database import get_session
+from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.notification import Notification
 from conduit.services import notifications, users
 
-router = APIRouter()
+router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _notification(notification: Notification) -> dict[str, Any]:

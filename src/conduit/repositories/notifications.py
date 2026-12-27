@@ -1,8 +1,11 @@
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, false, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
+from conduit.models.article import Article
+from conduit.models.follow import Follow
 from conduit.models.notification import Notification
+from conduit.models.user import User
 
 
 def add(
@@ -18,6 +21,24 @@ def add(
         recipient_id=recipient_id, actor_id=actor_id, type=kind, article_id=article_id, comment_id=comment_id
     )
     session.execute(query.on_conflict_do_nothing())
+
+
+def add_for_followers(session: Session, article_ids: list[int]) -> None:
+    """Her makale için yazarının takipçilerine `article` bildirimi yazar; tek sorgu.
+
+    `created_at` makaleninkidir (yayın anı). Alıcılar transaction sonuna kadar silinemez: hesabı aynı anda
+    silinen takipçi beklenir ve atlanır. Commit etmez: yayımlamayla aynı transaction'dadır.
+    """
+    rows = (
+        select(Follow.follower_id, Article.author_id, literal("article"), Article.id, Article.created_at, false())
+        .select_from(Article)
+        .join(Follow, Follow.followed_id == Article.author_id)
+        .join(User, User.id == Follow.follower_id)
+        .where(Article.id.in_(article_ids))
+        .with_for_update(read=True, key_share=True, of=User)
+    )
+    columns = ["recipient_id", "actor_id", "type", "article_id", "created_at", "read"]
+    session.execute(insert(Notification).from_select(columns, rows).on_conflict_do_nothing())
 
 
 def remove_follow(session: Session, recipient_id: int, actor_id: int) -> None:

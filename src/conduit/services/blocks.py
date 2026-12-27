@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from conduit.models.user import User
-from conduit.repositories import blocks, follows, users
+from conduit.repositories import articles, blocks, follows, users
 from conduit.services import notifications
 
 
@@ -12,6 +12,8 @@ def block(session: Session, blocker: User, blocked: User) -> None:
     """
     if blocker.id == blocked.id:
         return
+    # Yayın zamanı engellemeden önce olan makale bildirilir. Yayımlama commit ettiği için kilitten önce yapılır.
+    articles.publish_due(session)
     users.lock_pair(session, blocker.id, blocked.id)
     blocks.add(session, blocker.id, blocked.id)
     for follower, followed in ((blocker, blocked), (blocked, blocker)):
