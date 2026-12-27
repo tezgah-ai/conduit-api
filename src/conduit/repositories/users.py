@@ -40,6 +40,12 @@ def lock_ids_by_usernames_ignoring_case(session: Session, usernames: list[str]) 
     return {found: user_id for found, user_id in session.execute(query)}
 
 
+def lock_reference(session: Session, user_id: int) -> bool:
+    """Kullanıcıyı transaction sonuna kadar silinemez yapar; kullanıcı silinmişse `False`."""
+    query = select(User.id).where(User.id == user_id).with_for_update(read=True, key_share=True)
+    return session.scalars(query).one_or_none() is not None
+
+
 def lock_pair(session: Session, first_id: int, second_id: int) -> None:
     """İki kullanıcıyı transaction sonuna kadar kilitler: aynı ikilinin engelleme ve takip istekleri sıraya girer.
 
