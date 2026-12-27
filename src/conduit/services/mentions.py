@@ -10,8 +10,6 @@ APOSTROPHES = "'’"
 _WORD = re.compile(r"\S+")
 # Bir gruptaki aday adların hedeflenen sayısı; grup, son etiketin adayları kadar aşabilir.
 BATCH_SIZE = 1_000
-# Bir metinde işlenen aday ad sınırı: bellek ve sorgu sayısı metnin uzunluğuyla büyümez.
-MAX_CANDIDATES = 10_000
 
 
 def _name_ends(word: str) -> bytearray:
@@ -58,16 +56,13 @@ def _find_candidates(text: str) -> Iterator[list[str]]:
 def find_candidate_batches(text: str) -> Iterator[list[list[str]]]:
     """Etiketlerin olası adları, metindeki sırayla ve sınırlı boyutlu gruplar hâlinde.
 
-    Bir etiketin adayları aynı gruptadır. `MAX_CANDIDATES` ada ulaşılınca metnin kalanı işlenmez.
+    Bir etiketin adayları aynı gruptadır. Gruplar, çağıran durmadıkça metnin sonuna kadar üretilir.
     """
     batch: list[list[str]] = []
-    size = total = 0
+    size = 0
     for names in _find_candidates(text):
         batch.append(names)
         size += len(names)
-        total += len(names)
-        if total >= MAX_CANDIDATES:
-            break
         if size >= BATCH_SIZE:
             yield batch
             batch, size = [], 0

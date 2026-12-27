@@ -434,6 +434,45 @@ def test_only_first_ten_users_in_text_order_are_notified(client, connection, rec
     assert _mentioned(connection) == sorted(in_text[:10])
 
 
+def _unmatched_mentions():
+    """Kimseyle eşleşmeyen 110 farklı etiket; aday ad sayıları toplamda 10.000'i aşar."""
+    return " ".join(f"@x{number}" + "." * 97 for number in range(1, 111))
+
+
+def test_candidate_batches_continue_until_end_of_text(record_property):
+    record_property("wi", "fix-mention-candidate-limit#1.1")
+    from conduit.services.mentions import BATCH_SIZE, find_candidate_batches
+
+    batches = list(find_candidate_batches(f"{_unmatched_mentions()} @ali"))
+
+    assert sum(len(options) for batch in batches for options in batch) > 10_000
+    assert batches[-1][-1] == ["ali"]
+    # Bir grup `BATCH_SIZE`'ı en çok son etiketin adayları kadar (kullanıcı adı sınırı: 100) aşar.
+    assert all(sum(len(options) for options in batch) < BATCH_SIZE + 100 for batch in batches)
+
+
+def test_ten_user_limit_applies_after_many_unmatched_mentions(client, connection, record_property):
+    record_property("wi", "fix-mention-candidate-limit#1.1")
+    names = [f"user{number:02}" for number in range(11)]
+    _, commenter, slug, _ = _setup(client, *names)
+    mentions = " ".join(f"@{name}" for name in names)
+
+    _comment(client, commenter, slug, f"{_unmatched_mentions()} {mentions}")
+
+    assert _mentioned(connection) == names[:10]
+
+
+def test_mention_after_more_than_ten_thousand_candidates_is_notified(client, connection, record_property):
+    record_property("wi", "fix-mention-candidate-limit#1.2")
+    _, commenter, slug, users = _setup(client, "ali")
+
+    comment = _comment(client, commenter, slug, f"{_unmatched_mentions()} @ali")
+
+    assert _mentioned(connection) == ["ali"]
+    assert ("ali", "commenter", "mention", slug, comment) in _notifications(connection)
+    assert client.get("/api/notifications", headers=users["ali"]).json()["notificationsCount"] == 1
+
+
 def test_deleting_comment_deletes_its_mentions_only(client, connection, record_property):
     record_property("wi", "add-comment-mentions#1.5")
     writer, _, slug, _ = _setup(client, "ali", "ayse")
