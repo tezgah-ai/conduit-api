@@ -40,6 +40,7 @@ def _comment(comment: Comment, slug: str, title: str) -> dict[str, Any]:
         "updatedAt": timestamp(comment.updated_at),
         "editedAt": _optional_timestamp(comment.edited_at),
         "hidden": comment.hidden,
+        "parentId": comment.parent_id,
         "article": _reference(slug, title),
     }
 
