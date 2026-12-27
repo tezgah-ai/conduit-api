@@ -1,4 +1,5 @@
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import Text, cast, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from conduit.models.article import Article
@@ -21,6 +22,22 @@ def get_by_username_ignoring_case(session: Session, username: str) -> User | Non
     """Teklik kontrolü içindir; profil araması birebir eşleşen `get_by_username`i kullanır."""
     query = select(User).where(func.lower(User.username) == func.lower(username))
     return session.scalars(query).one_or_none()
+
+
+def lock_ids_by_usernames_ignoring_case(session: Session, usernames: list[str]) -> dict[str, int]:
+    """Verilen adlardan bir kullanıcıyla eşleşenler ve kullanıcının id'si; ad sayısından bağımsız tek sorgu.
+
+    Bulunan kullanıcılar transaction sonuna kadar silinemez: aynı anda süren silme beklenir ya da bekletilir.
+    """
+    # Adlar tek bir dizi parametresidir: sorgunun parametre sayısı sınırı aşılmaz.
+    names = func.unnest(cast(usernames, ARRAY(Text))).table_valued("name").render_derived()
+    query = (
+        select(names.c.name, User.id)
+        .select_from(names)
+        .join(User, func.lower(User.username) == func.lower(names.c.name))
+        .with_for_update(read=True, key_share=True, of=User)
+    )
+    return {found: user_id for found, user_id in session.execute(query)}
 
 
 def get_by_email(session: Session, email: str) -> User | None:
