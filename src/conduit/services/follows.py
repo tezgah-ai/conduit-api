@@ -2,15 +2,20 @@ from collections.abc import Iterable
 
 from sqlalchemy.orm import Session
 
+from conduit.core.errors import ApiError
 from conduit.models.user import User
-from conduit.repositories import follows
+from conduit.repositories import blocks, follows, users
 from conduit.services import notifications
 
 
 def follow(session: Session, follower: User, followed: User) -> None:
-    """Tekrarlanabilir; kullanıcının kendini takibi kaydedilmez."""
+    """Tekrarlanabilir; kullanıcının kendini takibi kaydedilmez. İkisinden biri ötekini engelliyorsa 403."""
     if follower.id == followed.id:
         return
+    # Kilit engel kontrolünden önce alınır: aynı anda gelen engelleme takip kaydını kaçırmaz.
+    users.lock_pair(session, follower.id, followed.id)
+    if blocks.exists_between(session, follower.id, followed.id):
+        raise ApiError(403, {"profile": ["blocked"]})
     if follows.add(session, follower.id, followed.id):
         notifications.followed(session, follower, followed)
     follows.save(session)

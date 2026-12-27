@@ -128,6 +128,12 @@ def drafts(session: Session, author: User, limit: str | None, offset: str | None
     return articles.find_drafts(session, author.id, page_limit, page_offset)
 
 
+def read_later(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:
+    """`user`ın okuma listesinin istenen sayfası ve listedeki toplam makale sayısı."""
+    page_limit, page_offset = validate_pagination(limit, offset)
+    return articles.find_read_later(session, user.id, page_limit, page_offset)
+
+
 def tags(session: Session) -> dict[str, int]:
     return articles.tags_by_usage(session)
 

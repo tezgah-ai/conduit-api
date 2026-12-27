@@ -24,6 +24,8 @@ def _expected(username, following, followers_count, bio=None, image=None):
         "image": image,
         "following": following,
         "followersCount": followers_count,
+        # Bu dosyadaki testlerde kimse engellenmez.
+        "blocking": False,
     }
 
 

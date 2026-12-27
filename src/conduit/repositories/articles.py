@@ -1,12 +1,13 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, func, or_, select, update
+from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select, update
 from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
 from conduit.models.article import Article, ArticleSlug
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
 from conduit.models.pin import Pin
+from conduit.models.read_later import ReadLater
 from conduit.models.user import User
 
 
@@ -107,12 +108,20 @@ def find_drafts(session: Session, author_id: int, limit: int, offset: int) -> tu
     return _page(session, conditions, limit, offset, newest_by=Article.updated_at)
 
 
+def find_read_later(session: Session, user_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
+    """`user_id` kullanıcısının okuma listesi, son kaydedilen önce; dilim ve toplam `find` gibidir."""
+    own = ReadLater.user_id == user_id
+    conditions = [Article.draft.is_(False), Article.id.in_(select(ReadLater.article_id).where(own))]
+    saved_at = select(ReadLater.created_at).where(own, ReadLater.article_id == Article.id).scalar_subquery()
+    return _page(session, conditions, limit, offset, newest_by=saved_at)
+
+
 def _page(
     session: Session,
     conditions: list[ColumnElement[bool]],
     limit: int,
     offset: int,
-    newest_by: InstrumentedAttribute[datetime] = Article.created_at,
+    newest_by: InstrumentedAttribute[datetime] | ScalarSelect[datetime] = Article.created_at,
     by_favorites: bool = False,
     pinned_first: bool = False,
 ) -> tuple[list[Article], int]:
