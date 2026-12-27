@@ -7,7 +7,7 @@ from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.user import User
-from conduit.repositories import blocks, comments
+from conduit.repositories import blocks, comments, users
 from conduit.services import notifications
 from conduit.services.validation import validate_comment_create
 
@@ -24,18 +24,50 @@ def _parse_id(value: str) -> int | None:
     return number if number <= MAX_ID else None
 
 
-def create(session: Session, article: Article, author: User, body: Any) -> Comment:
-    """Sıra: makale yorumlara kapalıysa 403, makalenin yazarı yorum yazanı engellediyse 403, sonra alanlar."""
+def _check_can_comment(session: Session, article: Article, author: User) -> None:
+    """Makale yorumlara kapalıysa 403, makalenin yazarı yorum yazanı engellediyse 403."""
     if article.comments_closed:
         raise ApiError(403, {"comments": ["closed"]})
     if blocks.is_blocking(session, article.author_id, author.id):
         raise ApiError(403, {"comments": ["blocked"]})
+
+
+def create(session: Session, article: Article, author: User, body: Any) -> Comment:
+    """Sıra: makale yorumlara kapalıysa 403, makalenin yazarı yorum yazanı engellediyse 403, sonra alanlar."""
+    _check_can_comment(session, article, author)
     fields = validate_comment_create(body)
     comment = Comment(body=fields["body"], article=article, author=author)
     comments.add(session, comment)
     notifications.commented(session, comment)
     notifications.mentioned(session, comment)
     # Yeniden okuma yapılmaz: o arada silinen yorum için istek baştan çalışıp yorumu ikinci kez yazardı.
+    comments.save_and_keep_loaded(session)
+    return comment
+
+
+def reply(session: Session, article: Article, author: User, comment_id: str, body: Any) -> Comment:
+    """Sıra: yorum eklemenin 403 kontrolleri, görülebilen yorum yoksa 404, yorum cevapsa 422, sonra alanlar.
+
+    Üst yorum yazma sırasında silinirse veritabanı yazmayı reddeder; istek baştan çalışıp 404 döner.
+    """
+    _check_can_comment(session, article, author)
+    parent = _get(session, article, comment_id)
+    if parent.hidden and author.id not in (parent.author_id, article.author_id):
+        raise _not_found()
+    if parent.parent_id is not None:
+        raise ApiError(422, {"comment": ["is a reply"]})
+    fields = validate_comment_create(body)
+    # Bildirimin alıcısı yorum yazılmadan önce kilitlenir: hesap silme de önce kullanıcıyı, sonra yorumlarını
+    # kilitler. Ters sırada iki transaction birbirini beklerdi (deadlock).
+    recipient_id = notifications.reply_recipient(session, article, parent, author)
+    if recipient_id is not None and not users.lock_reference(session, recipient_id):
+        raise _not_found()
+    comment = Comment(body=fields["body"], article=article, author=author, parent_id=parent.id)
+    comments.add(session, comment)
+    notifications.commented(session, comment)
+    if recipient_id is not None:
+        notifications.replied(session, comment, recipient_id)
+    notifications.mentioned(session, comment, parent.author_id)
     comments.save_and_keep_loaded(session)
     return comment
 

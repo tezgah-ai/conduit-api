@@ -20,6 +20,8 @@ class Comment(Base):
     # Makale silinince yorumlarını veritabanı siler.
     article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), index=True)
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # Cevaplanan yorum; makaleye yazılan yorumda boştur. Üst yorum silinince veritabanı boşaltır.
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("comments.id", ondelete="SET NULL"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     # Metnin son değiştiği an; hiç düzenlenmemiş yorumda boştur.

@@ -20,6 +20,7 @@ def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
         "body": comment.body,
         "editedAt": None if comment.edited_at is None else timestamp(comment.edited_at),
         "hidden": comment.hidden,
+        "parentId": comment.parent_id,
         "author": author_profile(comment.author, following),
     }
 
@@ -35,6 +36,20 @@ def create_comment(
     user = users.authenticate(session, authorization)
     article = articles.get_published(session, slug)
     return {"comment": _comment(comments.create(session, article, user, body))}
+
+
+@router.post("/articles/{slug}/comments/{comment_id}/replies", status_code=status.HTTP_201_CREATED)
+def create_reply(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, makale, yorumlara açıklık, engel, yorum, cevap olup olmadığı, alanlar.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    return {"comment": _comment(comments.reply(session, article, user, comment_id, body))}
 
 
 # Oturum istemez; geçerli token gizli yorumların görünürlüğünü ve `author.following` değerini belirler.

@@ -33,12 +33,28 @@ def commented(session: Session, comment: Comment) -> None:
         notifications.add(session, recipient_id, comment.author_id, "comment", comment.article_id, comment.id)
 
 
-def mentioned(session: Session, comment: Comment) -> None:
+def reply_recipient(session: Session, article: Article, parent: Comment, author: User) -> int | None:
+    """`author`ın `parent` yorumuna cevabı için `reply` bildirimi alacak kullanıcı; yoksa `None`.
+
+    Kendi yorumuna cevap, makalenin yazarının yorumuna cevap (yorum bildirimini alır) ve yorum sahibinin
+    engellediği kullanıcının cevabı bildirilmez.
+    """
+    if parent.author_id in (author.id, article.author_id) or blocks.is_blocking(session, parent.author_id, author.id):
+        return None
+    return parent.author_id
+
+
+def replied(session: Session, comment: Comment, recipient_id: int) -> None:
+    notifications.add(session, recipient_id, comment.author_id, "reply", comment.article_id, comment.id)
+
+
+def mentioned(session: Session, comment: Comment, replied_to_id: int | None = None) -> None:
     """Yorumda etiketlenen ilk `MAX_MENTIONS` kullanıcının her birine bir bildirim.
 
-    Yorumu yazan, onu engelleyenler ve makalenin yazarı (yorum bildirimini alır) atlanır ve sınıra girmez.
+    Yorumu yazan, onu engelleyenler, makalenin yazarı (yorum bildirimini alır) ve cevaplanan yorumun sahibi
+    (`replied_to_id`; cevap bildirimini alır) atlanır ve sınıra girmez.
     """
-    skipped = {comment.author_id, comment.article.author_id}
+    skipped = {comment.author_id, comment.article.author_id, replied_to_id}
     # `dict` metindeki sırayı korur ve tekrarları birler.
     recipients: dict[int, None] = {}
     for batch in find_candidate_batches(comment.body):
