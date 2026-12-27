@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select, update
-from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
+from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select, tuple_, update
+from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload, selectinload
 
 from conduit.models.article import Article, ArticleSlug
 from conduit.models.favorite import Favorite
@@ -118,6 +118,31 @@ def find_read_later(session: Session, user_id: int, limit: int, offset: int) -> 
     conditions = [Article.draft.is_(False), Article.id.in_(select(ReadLater.article_id).where(own))]
     saved_at = select(ReadLater.created_at).where(own, ReadLater.article_id == Article.id).scalar_subquery()
     return _page(session, conditions, limit, offset, newest_by=saved_at)
+
+
+def find_next(session: Session, current: Article, excluded_ids: set[int], viewer_id: int | None) -> Article | None:
+    """`current`dan sonra okunacak yayımlanmış makale; aday yoksa `None`.
+
+    Ortak etiketli ve `current`dan eski adayların en yenisi, yoksa bütün adayların en yenisi.
+    `excluded_ids` makaleleri ve `viewer_id` kullanıcısının makaleleri aday değildir.
+    """
+    conditions = [Article.draft.is_(False), Article.id.not_in(excluded_ids)]
+    if viewer_id is not None:
+        conditions.append(Article.author_id != viewer_id)
+    older_with_tag = [
+        Article.tag_list.overlap(current.tag_list),
+        tuple_(Article.created_at, Article.id) < (current.created_at, current.id),
+    ]
+    # Yazar aynı ifadede okunur; araya giren bir silme makaleyi yazarsız bırakamaz.
+    query = (
+        select(Article)
+        .where(*conditions)
+        .options(joinedload(Article.author))
+        .order_by(Article.created_at.desc(), Article.id.desc())
+        .limit(1)
+    )
+    found = session.scalars(query.where(*older_with_tag)).one_or_none()
+    return found or session.scalars(query).one_or_none()
 
 
 def _page(
