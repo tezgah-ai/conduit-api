@@ -89,6 +89,21 @@ def get_published(session: Session, slug: str) -> Article:
     return get(session, slug)
 
 
+def get_next(session: Session, slug: str, previous: str | None, viewer: User | None) -> Article | None:
+    """`slug` makalesinden sonra okunacak makale; aday yoksa `None`. `slug` yayımlanmış değilse 404.
+
+    `previous` okuyucunun geldiği makalenin güncel ya da eski `slug`'ıdır; tanınmıyorsa yok sayılır.
+    """
+    current = get_published(session, slug)
+    excluded = {current.id}
+    # NUL karakteri veritabanına sorulamaz; böyle bir slug zaten yoktur.
+    if previous and "\x00" not in previous:
+        previous_id = articles.slug_owner(session, previous)
+        if previous_id is not None:
+            excluded.add(previous_id)
+    return articles.find_next(session, current, excluded, None if viewer is None else viewer.id)
+
+
 def search(
     session: Session,
     tag: str | None,

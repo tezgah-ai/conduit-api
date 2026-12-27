@@ -179,6 +179,22 @@ def record_read(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+# Oturum istemez; geçerli token sahibinin kendi makaleleri önerilmez.
+@router.get("/articles/{slug}/next")
+def read_next_article(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    previous: str | None = None,
+) -> dict[str, dict[str, Any] | None]:
+    viewer = users.identify(session, authorization)
+    found = articles.get_next(session, slug, previous, viewer)
+    if found is None:
+        return {"article": None}
+    # Liste öğesi biçiminde, `body` olmadan.
+    return {"article": _article_list_response(session, [found], 1, viewer)["articles"][0]}
+
+
 @router.get("/articles/{slug}/reads")
 def count_reads(
     slug: str,
