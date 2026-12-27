@@ -24,6 +24,7 @@ FIELDS = {
     "notifications",
     "readArticles",
     "readLaterArticles",
+    "readingProgress",
     "pinnedArticle",
 }
 LISTS = (
@@ -36,6 +37,7 @@ LISTS = (
     "notifications",
     "readArticles",
     "readLaterArticles",
+    "readingProgress",
 )
 ARTICLE_FIELDS = (
     "slug",
@@ -445,6 +447,8 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         _favorite(client, headers, theirs)
         _read(client, headers, theirs)
         assert client.post(f"/api/articles/{theirs}/read-later", headers=headers).status_code == 200
+        progress = client.put(f"/api/articles/{theirs}/progress", headers=headers, json={"progress": 40})
+        assert progress.status_code == 204
         _comment(client, headers, theirs)
         _follow(client, headers, name)
         _follow(client, other, "ali")

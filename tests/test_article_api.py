@@ -76,6 +76,7 @@ def test_post_article_returns_created_article(client, record_property):
         "commentsClosed": False,
         "pinned": False,
         "readLater": False,
+        "readingProgress": 0,
         "favorited": False,
         "favoritesCount": 0,
         "author": {"username": "jake", **profile, "following": False},
