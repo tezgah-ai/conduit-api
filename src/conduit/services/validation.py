@@ -15,6 +15,8 @@ PROFANITY = "contains profanity"
 MAX_LENGTHS = {"username": 100, "email": 254}
 
 DEFAULT_LIMIT = 20
+# Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
+MAX_READER_ID_LENGTH = 64
 # Arama metninin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_SEARCH_LENGTH = 100
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
@@ -215,6 +217,18 @@ def validate_article_create(body: Any) -> dict[str, Any]:
         fields["draft"] = True
     fields.setdefault("draft", False)
     return fields
+
+
+def validate_reader_id(body: Any) -> str:
+    """Gövdedeki `readerId`yi gönderildiği gibi döner; eksik, boş ya da hatalıysa 422 üretir."""
+    value = body.get("readerId") if isinstance(body, dict) else None
+    if value is None or (isinstance(value, str) and not value.strip()):
+        error = BLANK
+    elif not _is_text(value) or len(value) > MAX_READER_ID_LENGTH:
+        error = INVALID
+    else:
+        return value
+    raise ApiError(422, {"readerId": [error]})
 
 
 def validate_comment_create(body: Any) -> dict[str, str]:
