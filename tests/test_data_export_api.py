@@ -501,3 +501,33 @@ def test_export_has_every_blocked_username_sorted_without_blockers(client, recor
     assert response.status_code == 200
     assert response.json()["blockedUsers"] == names
     assert "ayse" not in response.text
+
+
+# 1.8: yorumlarda `parentId`
+
+
+def test_export_comments_have_parent_id(client, record_property):
+    record_property("wi", "add-data-export#1.8")
+    headers = _register(client)
+    writer = _register(client, "veli")
+    slug = _article(client, writer, "velinin makalesi")["slug"]
+    url = f"/api/articles/{slug}/comments"
+
+    def reply(comment_id, body):
+        response = client.post(f"{url}/{comment_id}/replies", headers=headers, json={"comment": {"body": body}})
+        assert response.status_code == 201
+        return response.json()["comment"]
+
+    top = _comment(client, headers, slug, "ilk yorum")
+    own_reply = reply(top["id"], "kendi yorumuna cevap")
+    theirs = _comment(client, writer, slug, "velinin yorumu")
+    other_reply = reply(theirs["id"], "veliye cevap")
+    assert client.post(f"{url}/{top['id']}/hide", headers=writer).status_code == 200
+
+    exported = _export(client, headers)["comments"]
+
+    assert {item["id"]: item["parentId"] for item in exported} == {
+        top["id"]: None,
+        own_reply["id"]: top["id"],
+        other_reply["id"]: theirs["id"],
+    }
