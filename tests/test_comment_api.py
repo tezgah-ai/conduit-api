@@ -73,6 +73,7 @@ def test_post_comment_returns_created_comment(client, record_property):
         "author": {"username": "jake", **profile, "following": False},
         "hidden": False,
         "editedAt": None,
+        "parentId": None,
     }
 
 
