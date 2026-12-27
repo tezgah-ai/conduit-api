@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from conduit.core.errors import ApiError
 from conduit.core.security import decode_token, hash_password, verify_password
 from conduit.models.user import User
-from conduit.repositories import users
+from conduit.repositories import password_resets, users
 from conduit.services.validation import require_user_fields, validate_user_update
 
 TAKEN = "has already been taken"
@@ -53,11 +53,17 @@ def update(session: Session, user: User, body: Any) -> User:
     user_id = user.id
     _reject_taken(session, username, email, user_id)
     password = fields.pop("password", None)
+    # Şifre ya da e-posta değişirse daha önce verilmiş yenileme bağlantıları geçersizleşir.
+    revoke_resets = password is not None or (email is not None and email != user.email)
     if password is not None:
         user.password_hash = hash_password(password)
     for field, value in fields.items():
         setattr(user, field, value)
     try:
+        if revoke_resets:
+            # Önce kullanıcı satırı yazılır: kilit sırası önce kullanıcı, sonra token'dır.
+            session.flush()
+            password_resets.delete_for_user(session, user_id)
         users.save(session)
     except IntegrityError:
         # Aynı anda gelen başka bir istek, kontrol ile update arasında değeri almış olabilir.

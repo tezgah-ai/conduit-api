@@ -17,3 +17,13 @@ def jwt_secret() -> str:
 def app_commit() -> str:
     """Çalışan kodun commit'i; deploy adapter'ı verir."""
     return os.environ.get("APP_COMMIT", "")
+
+
+def mail_test_mailbox() -> bool:
+    """`MAIL_TEST_MAILBOX=1` ise mailler gönderilmez, test posta kutusunda saklanır."""
+    return os.environ.get("MAIL_TEST_MAILBOX") == "1"
+
+
+def web_url() -> str:
+    """Web uygulamasının adresi; maildeki bağlantılar bununla kurulur."""
+    return os.environ.get("WEB_URL", "").rstrip("/")
