@@ -7,6 +7,7 @@ from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import KEPT_FOR, Article
+from conduit.models.article_version import ArticleVersion
 from conduit.models.user import User
 from conduit.services import articles, favorites, follows, read_later, reading_progress, reads, series_follows, users
 
@@ -352,6 +353,47 @@ def update_article(
     user = users.authenticate(session, authorization)
     article = articles.get_own(session, user, slug)
     return _article_response(session, articles.update(session, article, body), user)
+
+
+def _version_item(version: ArticleVersion) -> dict[str, Any]:
+    return {"id": version.id, "savedAt": timestamp(version.saved_at), "title": version.title}
+
+
+# Sürüm adreslerinde sıra: kimlik, varlık, yazarlık, sürüm. Liste sayfalanmaz.
+@router.get("/articles/{slug}/versions")
+def list_versions(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    user = users.authenticate(session, authorization)
+    found = articles.versions(session, articles.get_own(session, user, slug))
+    return {"versions": [_version_item(version) for version in found], "versionsCount": len(found)}
+
+
+@router.get("/articles/{slug}/versions/{version_id}")
+def read_version(
+    slug: str,
+    version_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    version = articles.version(session, articles.get_own(session, user, slug), version_id)
+    content = {"description": version.description, "body": version.body, "tagList": version.tag_list}
+    return {"version": {**_version_item(version), **content}}
+
+
+@router.post("/articles/{slug}/versions/{version_id}/restore")
+def restore_article_version(
+    slug: str,
+    version_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    article = articles.get_own(session, user, slug)
+    return _article_response(session, articles.restore_version(session, article, version_id), user)
 
 
 @router.post("/articles/{slug}/favorite")
