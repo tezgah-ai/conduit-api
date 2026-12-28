@@ -2,18 +2,15 @@
 import os
 from collections.abc import Iterator
 
+os.environ.setdefault("PASSWORD_HASH_FAST", "1")   # conduit yüklenmeden önce: gerçek hash ayarı CI süresinin yaklaşık yarısını alıyordu
+
 import pytest
-from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
-from conduit.core import security
 from conduit.core.database import get_engine, get_session
 from conduit.main import app
-
-# Parola hash'i testlerde ucuzdur: gerçek ayar CI süresinin yaklaşık yarısını alıyordu. Ürünün ayarı değişmez.
-security._hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
 
 
 def pytest_configure(config: pytest.Config) -> None:
