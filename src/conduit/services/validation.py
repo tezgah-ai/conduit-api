@@ -6,6 +6,7 @@ from typing import Any
 from email_validator import EmailNotValidError, validate_email
 
 from conduit.core.errors import ApiError
+from conduit.models.user import NOTIFICATION_TYPES
 from conduit.services.profanity import contains_profanity
 
 BLANK = "can't be blank"
@@ -140,6 +141,7 @@ def validate_user_update(body: Any) -> dict[str, str | bool | None]:
     """Yalnızca gönderilen alanları döner; hatalı alan varsa 422 üretir.
 
     `bio` ve `image` için boş string ve `null` değeri `None` olur. `hideCovers`, `hide_covers` adıyla döner.
+    `notificationPreferences` içinde gönderilen türler `notify_<tür>` adıyla döner; bilinmeyen anahtarlar atlanır.
     """
     user = _object(body, "user")
 
@@ -170,6 +172,13 @@ def validate_user_update(body: Any) -> dict[str, str | bool | None]:
             fields["hide_covers"] = value
         else:
             errors["hideCovers"] = [INVALID]
+    if "notificationPreferences" in user:
+        value = user["notificationPreferences"]
+        sent = {k: value[k] for k in NOTIFICATION_TYPES if k in value} if isinstance(value, dict) else None
+        if sent is not None and all(isinstance(enabled, bool) for enabled in sent.values()):
+            fields.update({f"notify_{kind}": enabled for kind, enabled in sent.items()})
+        else:
+            errors["notificationPreferences"] = [INVALID]
     if errors:
         raise ApiError(422, errors)
     return fields

@@ -16,45 +16,71 @@ from conduit.services.validation import validate_pagination
 MAX_MENTIONS = 10
 
 
+def _receives(session: Session, user_id: int, kind: str) -> bool:
+    """Kullanıcının `kind` bildirim türü açık mı?"""
+    return bool(users.ids_receiving(session, kind, {user_id}))
+
+
 def followed(session: Session, follower: User, followed_user: User) -> None:
-    notifications.add(session, followed_user.id, follower.id, "follow")
+    if _receives(session, followed_user.id, "follow"):
+        notifications.add(session, followed_user.id, follower.id, "follow")
 
 
 def favorited(session: Session, user: User, article: Article) -> None:
     """Yazarın kendi favorisi ve yazarın engellediği kullanıcının favorisi bildirilmez."""
-    if article.author_id != user.id and not blocks.is_blocking(session, article.author_id, user.id):
+    if (
+        article.author_id != user.id
+        and not blocks.is_blocking(session, article.author_id, user.id)
+        and _receives(session, article.author_id, "favorite")
+    ):
         notifications.add(session, article.author_id, user.id, "favorite", article.id)
 
 
-def commented(session: Session, comment: Comment) -> None:
-    """Yazarın kendi yorumu bildirilmez."""
+def commented(session: Session, comment: Comment) -> int | None:
+    """Makale yazarına yorum bildirimi; bildirilen kullanıcıyı, bildirim oluşmadıysa `None` döner.
+
+    Yazarın kendi yorumu bildirilmez.
+    """
     recipient_id = comment.article.author_id
-    if recipient_id != comment.author_id:
-        notifications.add(session, recipient_id, comment.author_id, "comment", comment.article_id, comment.id)
+    if recipient_id == comment.author_id or not _receives(session, recipient_id, "comment"):
+        return None
+    notifications.add(session, recipient_id, comment.author_id, "comment", comment.article_id, comment.id)
+    return recipient_id
 
 
 def reply_recipient(session: Session, article: Article, parent: Comment, author: User) -> int | None:
     """`author`ın `parent` yorumuna cevabı için `reply` bildirimi alacak kullanıcı; yoksa `None`.
 
-    Kendi yorumuna cevap, makalenin yazarının yorumuna cevap (yorum bildirimini alır) ve yorum sahibinin
-    engellediği kullanıcının cevabı bildirilmez.
+    Kendi yorumuna cevap ve yorum sahibinin engellediği kullanıcının cevabı bildirilmez. Yorum sahibi makalenin
+    yazarıysa ve `comment` türü açıksa yalnızca yorum bildirimini alır.
     """
-    if parent.author_id in (author.id, article.author_id) or blocks.is_blocking(session, parent.author_id, author.id):
+    if parent.author_id == author.id or blocks.is_blocking(session, parent.author_id, author.id):
         return None
-    return parent.author_id
+    if parent.author_id == article.author_id and _receives(session, parent.author_id, "comment"):
+        return None
+    return parent.author_id if _receives(session, parent.author_id, "reply") else None
 
 
 def replied(session: Session, comment: Comment, recipient_id: int) -> None:
     notifications.add(session, recipient_id, comment.author_id, "reply", comment.article_id, comment.id)
 
 
-def mentioned(session: Session, comment: Comment, replied_to_id: int | None = None) -> None:
-    """Yorumda etiketlenen ilk `MAX_MENTIONS` kullanıcının her birine bir bildirim.
+def mentioned(
+    session: Session, comment: Comment, notified: set[int | None], replied_to_id: int | None = None
+) -> None:
+    """Yorumda etiketlenen kullanıcılara `mention` bildirimi.
 
-    Yorumu yazan, onu engelleyenler, makalenin yazarı (yorum bildirimini alır) ve cevaplanan yorumun sahibi
-    (`replied_to_id`; cevap bildirimini alır) atlanır ve sınıra girmez.
+    Yorumu yazan, onu engelleyenler, `mention` türünü kapatanlar ve bu yorum için başka bildirim alanlar
+    (`notified`) atlanır. Makalenin yazarı ile cevaplanan yorumun sahibi (`replied_to_id`) sınıra girmez;
+    ötekilerden metindeki ilk `MAX_MENTIONS` kullanıcı bildirim alır.
     """
-    skipped = {comment.author_id, comment.article.author_id, replied_to_id}
+    unlimited = {comment.article.author_id, replied_to_id} - {None}
+    skipped = notified | {comment.author_id}
+    # Etiketi henüz aranan sınırsız alıcılar.
+    pending = unlimited - skipped
+    if pending:
+        pending = users.ids_receiving(session, "mention", pending)
+    extra: set[int] = set()
     # `dict` metindeki sırayı korur ve tekrarları birler.
     recipients: dict[int, None] = {}
     for batch in find_candidate_batches(comment.body):
@@ -63,11 +89,15 @@ def mentioned(session: Session, comment: Comment, replied_to_id: int | None = No
         # Her etiket eşleşen en uzun ada gider.
         matched = (next((ids[name] for name in options if name in ids), None) for options in batch)
         found = [i for i in matched if i is not None and i not in skipped]
-        blockers = blocks.blockers_among(session, comment.author_id, set(found)) if found else set()
-        recipients.update(dict.fromkeys(i for i in found if i not in blockers))
-        if len(recipients) >= MAX_MENTIONS:
+        if found:
+            blockers = blocks.blockers_among(session, comment.author_id, set(found))
+            enabled = users.ids_receiving(session, "mention", set(found)) - blockers
+            extra |= pending & enabled
+            pending -= set(found)
+            recipients.update(dict.fromkeys(i for i in found if i in enabled and i not in unlimited))
+        if len(recipients) >= MAX_MENTIONS and not pending:
             break
-    for recipient_id in list(recipients)[:MAX_MENTIONS]:
+    for recipient_id in [*sorted(extra), *list(recipients)[:MAX_MENTIONS]]:
         notifications.add(session, recipient_id, comment.author_id, "mention", comment.article_id, comment.id)
 
 

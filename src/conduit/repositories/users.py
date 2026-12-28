@@ -40,6 +40,12 @@ def lock_ids_by_usernames_ignoring_case(session: Session, usernames: list[str]) 
     return {found: user_id for found, user_id in session.execute(query)}
 
 
+def ids_receiving(session: Session, kind: str, user_ids: set[int]) -> set[int]:
+    """`user_ids` içinden `kind` bildirim türü açık olanlar; tek sorgu."""
+    query = select(User.id).where(User.id.in_(user_ids), getattr(User, f"notify_{kind}").is_(True))
+    return set(session.scalars(query))
+
+
 def lock_reference(session: Session, user_id: int) -> bool:
     """Kullanıcıyı transaction sonuna kadar silinemez yapar; kullanıcı silinmişse `False`."""
     query = select(User.id).where(User.id == user_id).with_for_update(read=True, key_share=True)

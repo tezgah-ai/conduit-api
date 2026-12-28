@@ -39,8 +39,8 @@ def create(session: Session, article: Article, author: User, body: Any) -> Comme
     fields = validate_comment_create(body)
     comment = Comment(body=fields["body"], article=article, author=author)
     comments.add(session, comment)
-    notifications.commented(session, comment)
-    notifications.mentioned(session, comment)
+    notified = {notifications.commented(session, comment)}
+    notifications.mentioned(session, comment, notified)
     # Yeniden okuma yapılmaz: o arada silinen yorum için istek baştan çalışıp yorumu ikinci kez yazardı.
     comments.save_and_keep_loaded(session)
     return comment
@@ -63,10 +63,10 @@ def reply(session: Session, article: Article, author: User, comment_id: str, bod
         raise _not_found()
     comment = Comment(body=fields["body"], article=article, author=author, parent_id=parent.id)
     comments.add(session, comment)
-    notifications.commented(session, comment)
+    notified = {notifications.commented(session, comment), recipient_id}
     if recipient_id is not None:
         notifications.replied(session, comment, recipient_id)
-    notifications.mentioned(session, comment, parent.author_id)
+    notifications.mentioned(session, comment, notified, parent.author_id)
     comments.save_and_keep_loaded(session)
     return comment
 

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from conduit.core.errors import ApiError
 from conduit.core.security import decode_token, hash_password, verify_password
 from conduit.models.user import User
-from conduit.repositories import password_resets, users
+from conduit.repositories import articles, password_resets, users
 from conduit.services.validation import require_user_fields, validate_user_update
 
 TAKEN = "has already been taken"
@@ -52,6 +52,9 @@ def update(session: Session, user: User, body: Any) -> User:
     # Rollback `user` nesnesini expire eder; id önceden alınır.
     user_id = user.id
     _reject_taken(session, username, email, user_id)
+    # Yayın zamanı geçmiş makalenin bildirimi eski tercihe göre oluşur.
+    if any(field.startswith("notify_") for field in fields):
+        articles.publish_due(session)
     password = fields.pop("password", None)
     # Şifre ya da e-posta değişirse daha önce verilmiş yenileme bağlantıları geçersizleşir.
     revoke_resets = password is not None or (email is not None and email != user.email)

@@ -20,6 +20,7 @@ class Export:
     bio: str | None
     image: str | None
     hide_covers: bool
+    notification_preferences: dict[str, bool]
     articles: list[Article]
     comments: list[Row[tuple[Comment, str, str]]]
     liked_comments: list[Row[tuple[int, str, str]]]
@@ -45,6 +46,7 @@ def collect(session: Session, user: User) -> Export:
         bio=user.bio,
         image=user.image,
         hide_covers=user.hide_covers,
+        notification_preferences=user.notification_preferences,
         articles=exports.articles(session, user_id),
         comments=exports.comments(session, user_id),
         liked_comments=exports.liked_comments(session, user_id),

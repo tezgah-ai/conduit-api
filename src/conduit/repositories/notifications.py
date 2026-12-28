@@ -27,7 +27,7 @@ def add(
 def add_for_followers(session: Session, article_ids: list[int]) -> None:
     """Her makale için yazarının ve serisinin takipçilerine `article` bildirimi yazar; tek sorgu.
 
-    İkisini de takip eden tek bildirim alır. `created_at` makaleninkidir (yayın anı). Alıcılar transaction
+    İkisini de takip eden tek bildirim alır; `article` türünü kapatan almaz.`created_at` makaleninkidir (yayın anı). Alıcılar transaction
     sonuna kadar silinemez: hesabı aynı anda silinen takipçi beklenir ve atlanır. Commit etmez: yayımlamayla
     aynı transaction'dadır.
     """
@@ -48,6 +48,7 @@ def add_for_followers(session: Session, article_ids: list[int]) -> None:
         .select_from(recipients)
         .join(Article, Article.id == recipients.c.article_id)
         .join(User, User.id == recipients.c.follower_id)
+        .where(User.notify_article.is_(True))
         .with_for_update(read=True, key_share=True, of=User)
     )
     columns = ["recipient_id", "actor_id", "type", "article_id", "created_at", "read"]
