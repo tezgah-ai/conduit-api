@@ -13,13 +13,14 @@ from conduit.services import exports, users
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
-def _user_response(user: User) -> dict[str, dict[str, str | None]]:
+def _user_response(user: User) -> dict[str, dict[str, str | bool | None]]:
     return {
         "user": {
             "username": user.username,
             "email": user.email,
             "bio": user.bio,
             "image": user.image,
+            "hideCovers": user.hide_covers,
             "token": create_token(user.id),
         }
     }
@@ -29,21 +30,21 @@ def _user_response(user: User) -> dict[str, dict[str, str | None]]:
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 def register(
     session: Annotated[Session, Depends(get_session)], body: Annotated[Any, Body()] = None
-) -> dict[str, dict[str, str | None]]:
+) -> dict[str, dict[str, str | bool | None]]:
     return _user_response(users.register(session, body))
 
 
 @router.post("/users/login")
 def log_in(
     session: Annotated[Session, Depends(get_session)], body: Annotated[Any, Body()] = None
-) -> dict[str, dict[str, str | None]]:
+) -> dict[str, dict[str, str | bool | None]]:
     return _user_response(users.log_in(session, body))
 
 
 @router.get("/user")
 def read_current_user(
     session: Annotated[Session, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
-) -> dict[str, dict[str, str | None]]:
+) -> dict[str, dict[str, str | bool | None]]:
     return _user_response(users.authenticate(session, authorization))
 
 
@@ -60,7 +61,7 @@ def update_current_user(
     session: Annotated[Session, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
     body: Annotated[Any, Body()] = None,
-) -> dict[str, dict[str, str | None]]:
+) -> dict[str, dict[str, str | bool | None]]:
     # Kimlik kontrolü alan doğrulamasından önce yapılır.
     user = users.authenticate(session, authorization)
     return _user_response(users.update(session, user, body))

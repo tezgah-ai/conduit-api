@@ -19,6 +19,7 @@ class Export:
     email: str
     bio: str | None
     image: str | None
+    hide_covers: bool
     articles: list[Article]
     comments: list[Row[tuple[Comment, str, str]]]
     favorites: list[Row[tuple[str, str]]]
@@ -42,6 +43,7 @@ def collect(session: Session, user: User) -> Export:
         email=user.email,
         bio=user.bio,
         image=user.image,
+        hide_covers=user.hide_covers,
         articles=exports.articles(session, user_id),
         comments=exports.comments(session, user_id),
         favorites=exports.favorites(session, user_id),
