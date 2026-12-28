@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import Row
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -130,6 +131,11 @@ def series_names(session: Session, author: User) -> list[str]:
     for key, name in articles.find_series_names(session, author.id):
         names.setdefault(key, name)
     return list(names.values())
+
+
+def stats(session: Session, author: User) -> list[Row[tuple[str, str, int, int, int]]]:
+    """`author`ın yayımlanmış yazılarının sayıları; sıra `repositories.articles.find_stats` sırasıdır."""
+    return articles.find_stats(session, author.id)
 
 
 def search(

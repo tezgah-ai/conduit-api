@@ -130,6 +130,26 @@ def list_series_names(
     return {"series": articles.series_names(session, user)}
 
 
+# Yalnızca isteği yapanın yayımlanmış yazıları; sayfalanmaz.
+@router.get("/user/article-stats")
+def list_article_stats(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    user = users.authenticate(session, authorization)
+    found = [
+        {
+            "slug": row.slug,
+            "title": row.title,
+            "readCount": row.read_count,
+            "favoritesCount": row.favorites_count,
+            "commentsCount": row.comments_count,
+        }
+        for row in articles.stats(session, user)
+    ]
+    return {"articles": found, "articlesCount": len(found)}
+
+
 def _deleted_article(article: Article) -> dict[str, Any]:
     return {
         "slug": article.slug,
