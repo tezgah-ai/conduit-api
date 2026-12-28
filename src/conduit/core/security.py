@@ -5,13 +5,13 @@ import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
-from conduit.core.config import jwt_secret
+from conduit.core.config import jwt_secret, password_hash_fast
 
 TOKEN_LIFETIME = timedelta(days=7)
 ALGORITHM = "HS256"
 
 _SECRET = jwt_secret()
-_hasher = PasswordHasher()
+_hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1) if password_hash_fast() else PasswordHasher()
 
 
 def hash_password(password: str) -> str:

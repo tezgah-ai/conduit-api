@@ -27,3 +27,8 @@ def mail_test_mailbox() -> bool:
 def web_url() -> str:
     """Web uygulamasının adresi; maildeki bağlantılar bununla kurulur."""
     return os.environ.get("WEB_URL", "").rstrip("/")
+
+
+def password_hash_fast() -> bool:
+    """`PASSWORD_HASH_FAST=1` ise parola hash'i ucuz ayarla hesaplanır. Yalnızca geçici preview environment'ı ve testler verir; verilmezse güvenli ayar geçerlidir."""
+    return os.environ.get("PASSWORD_HASH_FAST") == "1"
