@@ -36,27 +36,37 @@ def favorited(session: Session, user: User, article: Article) -> None:
         notifications.add(session, article.author_id, user.id, "favorite", article.id)
 
 
-def commented(session: Session, comment: Comment) -> int | None:
-    """Makale yazarına yorum bildirimi; bildirilen kullanıcıyı, bildirim oluşmadıysa `None` döner.
+def wants_comment(session: Session, article: Article, author: User) -> bool:
+    """Makale yazarı `author`ın yorumu için `comment` bildirimi alacak mı?
 
     Yazarın kendi yorumu bildirilmez.
     """
-    recipient_id = comment.article.author_id
-    if recipient_id == comment.author_id or not _receives(session, recipient_id, "comment"):
+    return article.author_id != author.id and _receives(session, article.author_id, "comment")
+
+
+def commented(session: Session, comment: Comment, wanted: bool) -> int | None:
+    """Makale yazarına yorum bildirimi; bildirilen kullanıcıyı, bildirim oluşmadıysa `None` döner.
+
+    `wanted`, `wants_comment` sonucudur: tercih burada yeniden okunmaz.
+    """
+    if not wanted:
         return None
+    recipient_id = comment.article.author_id
     notifications.add(session, recipient_id, comment.author_id, "comment", comment.article_id, comment.id)
     return recipient_id
 
 
-def reply_recipient(session: Session, article: Article, parent: Comment, author: User) -> int | None:
+def reply_recipient(
+    session: Session, article: Article, parent: Comment, author: User, comment_wanted: bool
+) -> int | None:
     """`author`ın `parent` yorumuna cevabı için `reply` bildirimi alacak kullanıcı; yoksa `None`.
 
     Kendi yorumuna cevap ve yorum sahibinin engellediği kullanıcının cevabı bildirilmez. Yorum sahibi makalenin
-    yazarıysa ve `comment` türü açıksa yalnızca yorum bildirimini alır.
+    yazarıysa ve `comment` türü açıksa (`comment_wanted`) yalnızca yorum bildirimini alır.
     """
     if parent.author_id == author.id or blocks.is_blocking(session, parent.author_id, author.id):
         return None
-    if parent.author_id == article.author_id and _receives(session, parent.author_id, "comment"):
+    if parent.author_id == article.author_id and comment_wanted:
         return None
     return parent.author_id if _receives(session, parent.author_id, "reply") else None
 
