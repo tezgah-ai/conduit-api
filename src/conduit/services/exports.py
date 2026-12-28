@@ -26,6 +26,7 @@ class Export:
     favorites: list[Row[tuple[str, str]]]
     following: list[str]
     followers: list[str]
+    followed_tags: list[str]
     blocked_users: list[str]
     notifications: list[Row[tuple[Notification, str, str | None, str | None]]]
     read_articles: list[Row[tuple[str, str]]]
@@ -51,6 +52,7 @@ def collect(session: Session, user: User) -> Export:
         favorites=exports.favorites(session, user_id),
         following=exports.following(session, user_id),
         followers=exports.followers(session, user_id),
+        followed_tags=exports.followed_tags(session, user_id),
         blocked_users=exports.blocked_users(session, user_id),
         notifications=exports.notifications(session, user_id),
         read_articles=exports.read_articles(session, user_id),
