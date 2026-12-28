@@ -39,7 +39,7 @@ def create(session: Session, article: Article, author: User, body: Any) -> Comme
     fields = validate_comment_create(body)
     comment = Comment(body=fields["body"], article=article, author=author)
     comments.add(session, comment)
-    notified = {notifications.commented(session, comment)}
+    notified = {notifications.commented(session, comment, notifications.wants_comment(session, article, author))}
     notifications.mentioned(session, comment, notified)
     # Yeniden okuma yapılmaz: o arada silinen yorum için istek baştan çalışıp yorumu ikinci kez yazardı.
     comments.save_and_keep_loaded(session)
@@ -58,12 +58,14 @@ def reply(session: Session, article: Article, author: User, comment_id: str, bod
     fields = validate_comment_create(body)
     # Bildirimin alıcısı yorum yazılmadan önce kilitlenir: hesap silme de önce kullanıcıyı, sonra yorumlarını
     # kilitler. Ters sırada iki transaction birbirini beklerdi (deadlock).
-    recipient_id = notifications.reply_recipient(session, article, parent, author)
+    # `comment` tercihi bir kez okunur: `reply` ve `comment` kararları aynı değerden verilir.
+    comment_wanted = notifications.wants_comment(session, article, author)
+    recipient_id = notifications.reply_recipient(session, article, parent, author, comment_wanted)
     if recipient_id is not None and not users.lock_reference(session, recipient_id):
         raise _not_found()
     comment = Comment(body=fields["body"], article=article, author=author, parent_id=parent.id)
     comments.add(session, comment)
-    notified = {notifications.commented(session, comment), recipient_id}
+    notified = {notifications.commented(session, comment, comment_wanted), recipient_id}
     if recipient_id is not None:
         notifications.replied(session, comment, recipient_id)
     notifications.mentioned(session, comment, notified, parent.author_id)
