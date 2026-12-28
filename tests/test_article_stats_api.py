@@ -69,6 +69,8 @@ def _item(slug, title, reads=0, favorites=0, comments=0):
         "readCount": reads,
         "favoritesCount": favorites,
         "commentsCount": comments,
+        # Bu dosyadaki makaleler serisizdir.
+        "seriesFollowersCount": None,
     }
 
 
