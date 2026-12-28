@@ -14,6 +14,8 @@ INVALID = "is invalid"
 PROFANITY = "contains profanity"
 # Kenar boşluğu atılan alanlar ve atılmış değerin en fazla karakter sayısı.
 MAX_LENGTHS = {"username": 100, "email": 254}
+# Yorum metninin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
+MAX_COMMENT_LENGTH = 5000
 
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
@@ -288,11 +290,14 @@ def validate_progress(body: Any) -> int:
 
 
 def validate_comment_create(body: Any) -> dict[str, str]:
-    """`body`yi gönderildiği gibi döner; eksik, hatalı ya da küfürlüyse 422 üretir."""
+    """`body`yi gönderildiği gibi döner; eksik, hatalı, çok uzun ya da küfürlüyse 422 üretir."""
     comment = _object(body, "comment")
     error = _required_error("body", comment.get("body"))
-    if error is None and contains_profanity(comment["body"]):
-        error = PROFANITY
+    if error is None:
+        if len(comment["body"]) > MAX_COMMENT_LENGTH:
+            error = f"is too long (maximum is {MAX_COMMENT_LENGTH} characters)"
+        elif contains_profanity(comment["body"]):
+            error = PROFANITY
     if error:
         raise ApiError(422, {"body": [error]})
     return {"body": comment["body"]}
