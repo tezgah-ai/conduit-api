@@ -3,10 +3,11 @@ import secrets
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, event, or_, select
+from sqlalchemy import delete, event, or_, select, update
 
 from conduit.core.database import get_engine
 from conduit.main import app
@@ -133,10 +134,14 @@ def _export_while(index, headers, delete_request):
             return export.result(timeout=30), deletion.result(timeout=30)
 
 
-def _delete_during_every_statement(delete_request, check_export):
-    """Silmeyi dışa aktarmanın her SQL ifadesinden önce, her seferinde yeni veriyle dener."""
+def _delete_during_every_statement(delete_request, check_export, prepare=lambda data: None):
+    """Silmeyi dışa aktarmanın her SQL ifadesinden önce, her seferinde yeni veriyle dener.
+
+    `prepare`, yarışan dışa aktarmadan önce veriyle çalışır.
+    """
     for index in range(MAX_STATEMENTS):
         with _committed() as data:
+            prepare(data)
             export, deletion = _export_while(index, data["me"], lambda: delete_request(data))
         if deletion is None:
             assert export.status_code == 200
@@ -160,18 +165,92 @@ def test_article_deleted_during_export_gives_no_server_error(record_property, ow
     _delete_during_every_statement(delete_article, check)
 
 
-@pytest.mark.parametrize("who", ["me", "other"])
-def test_account_deleted_during_export_gives_no_server_error(record_property, who):
+def _delete_account(headers):
+    return _call("DELETE", "/api/user", headers=headers, json={"user": {"password": PASSWORD}})
+
+
+def test_other_account_deleted_during_export_gives_no_server_error(record_property):
     record_property("wi", "add-data-export#1.5")
 
-    def delete_account(data):
-        return _call("DELETE", "/api/user", headers=data[who], json={"user": {"password": PASSWORD}})
+    def check(export, index):
+        assert export.status_code == 200, f"silme {index}. ifadeden önce yapıldı"
+
+    _delete_during_every_statement(lambda data: _delete_account(data["other"]), check)
+
+
+def _content(export):
+    """Dışa aktarmalar arasında karşılaştırılan veri.
+
+    Zamanı gelen makale yayımlanınca taslak ve zaman alanları değişir, sırası da değişebilir.
+    """
+    content = {key: value for key, value in export.items() if key != "exportedAt"}
+    content["articles"] = sorted((a["slug"], a["title"], a["body"]) for a in export["articles"])
+    return content
+
+
+def _schedule_due_article(headers):
+    """Yayın zamanı gelmiş ama henüz yayımlanmamış bir makale bırakır."""
+    from conduit.models.article import Article
+
+    article = {"title": f"due {secrets.token_hex(6)}", "description": "d", "body": "b"}
+    article["publishAt"] = "2099-01-01T10:00:00Z"
+    slug = _post("/api/articles", headers, 201, json={"article": article}).json()["article"]["slug"]
+    return slug, update(Article).where(Article.slug == slug).values(publish_at=datetime.now(UTC))
+
+
+@pytest.mark.parametrize("due", [False, True], ids=["plain", "due-article"])
+def test_own_account_deleted_during_export_gives_complete_data_or_401(record_property, due):
+    record_property("wi", "fix-concurrent-deletion-errors#1.4")
+    expected = {}
+
+    def prepare(data):
+        if due:
+            _, make_due = _schedule_due_article(data["me"])
+        # Silme olmadan alınan dışa aktarma eksiksiz verinin ölçüsüdür.
+        response = _call("GET", "/api/user/export", headers=data["me"])
+        assert response.status_code == 200
+        expected.clear()
+        expected.update(_content(response.json()))
+        if due:
+            # Ölçü alındıktan sonra zamanı gelir: yayımlama yarışan dışa aktarmada yapılır.
+            with get_engine().begin() as conn:
+                conn.execute(make_due)
 
     def check(export, index):
-        # Dışa aktaran kendi hesabını sildiyse istek silmeden sonra gelmiş gibi de cevaplanabilir.
-        allowed = (200, 401) if who == "me" else (200,)
-        assert export.status_code in allowed, f"silme {index}. ifadeden önce yapıldı"
+        moment = f"silme {index}. ifadeden önce yapıldı"
+        assert export.status_code in (200, 401), moment
         if export.status_code == 401:
-            assert export.json() == TOKEN_INVALID
+            assert export.json() == TOKEN_INVALID, moment
+        else:
+            assert _content(export.json()) == expected, moment
 
-    _delete_during_every_statement(delete_account, check)
+    _delete_during_every_statement(lambda data: _delete_account(data["me"]), check, prepare)
+
+
+def test_export_checks_the_account_still_exists_after_reading(record_property):
+    record_property("wi", "fix-concurrent-deletion-errors#1.3")
+
+    for index in range(MAX_STATEMENTS):
+        username = f"me-{secrets.token_hex(6)}"
+        try:
+            me = _register(username)
+            slug = _article(me, f"{username} article")
+            _post(f"/api/articles/{slug}/comments", me, 201, json={"comment": {"body": "yorum"}})
+
+            export, deletion = _export_while(index, me, lambda: _delete_account(me))
+        finally:
+            _remove_committed((username,))
+
+        if deletion is None:
+            assert export.status_code == 200
+            assert index > 0, "dışa aktarma hiç SQL ifadesi çalıştırmadı"
+            return
+        moment = f"silme {index}. ifadeden önce yapıldı"
+        assert deletion.status_code == 204, moment
+        assert export.status_code in (200, 401), moment
+        if export.status_code == 401:
+            assert export.json() == TOKEN_INVALID, moment
+        else:
+            assert [article["slug"] for article in export.json()["articles"]] == [slug], moment
+            assert [comment["body"] for comment in export.json()["comments"]] == ["yorum"], moment
+    pytest.fail(f"dışa aktarma {MAX_STATEMENTS} ifadeden fazlasını çalıştırdı")

@@ -41,10 +41,6 @@ def add(session: Session, comment: Comment) -> None:
     session.flush()
 
 
-def save(session: Session) -> None:
-    session.commit()
-
-
 def save_and_keep_loaded(session: Session) -> None:
     """Commit sonrası nesneler yeniden okunmaz: o arada silinen yorum da cevapta döner."""
     session.expire_on_commit = False
