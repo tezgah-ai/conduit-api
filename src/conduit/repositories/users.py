@@ -14,6 +14,11 @@ def get_by_id(session: Session, user_id: int) -> User | None:
     return session.get(User, user_id)
 
 
+def exists(session: Session, user_id: int) -> bool:
+    """Veritabanına sorar: session'a yüklü nesne, hesap bu arada silinmiş olsa da durur."""
+    return session.scalars(select(User.id).where(User.id == user_id)).one_or_none() is not None
+
+
 def get_by_username(session: Session, username: str) -> User | None:
     return session.scalars(select(User).where(User.username == username)).one_or_none()
 
