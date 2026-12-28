@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -7,7 +8,7 @@ from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.user import User
-from conduit.repositories import blocks, comments, users
+from conduit.repositories import blocks, comment_likes, comments, users
 from conduit.services import notifications
 from conduit.services.validation import validate_comment_create
 
@@ -51,9 +52,7 @@ def reply(session: Session, article: Article, author: User, comment_id: str, bod
     Üst yorum yazma sırasında silinirse veritabanı yazmayı reddeder; istek baştan çalışıp 404 döner.
     """
     _check_can_comment(session, article, author)
-    parent = _get(session, article, comment_id)
-    if parent.hidden and author.id not in (parent.author_id, article.author_id):
-        raise _not_found()
+    parent = _get_visible(session, article, author, comment_id)
     if parent.parent_id is not None:
         raise ApiError(422, {"comment": ["is a reply"]})
     fields = validate_comment_create(body)
@@ -89,6 +88,48 @@ def _get(session: Session, article: Article, comment_id: str) -> Comment:
     if comment is None or comment.article_id != article.id:
         raise _not_found()
     return comment
+
+
+def _get_visible(session: Session, article: Article, viewer: User, comment_id: str) -> Comment:
+    """Makalenin `viewer`ın görebildiği bu id'li yorumu; yoksa 404."""
+    comment = _get(session, article, comment_id)
+    if comment.hidden and viewer.id not in (comment.author_id, article.author_id):
+        raise _not_found()
+    return comment
+
+
+def set_liked(session: Session, article: Article, user: User, comment_id: str, liked: bool) -> Comment:
+    """Sıra: görülebilen yorum bu makalede yoksa 404, yorum kullanıcınınsa 403. Tekrarlanabilir.
+
+    Yorum ya da kullanıcı yazma sırasında silinirse veritabanı yazmayı reddeder; istek baştan çalışır.
+    """
+    comment = _get_visible(session, article, user, comment_id)
+    if comment.author_id == user.id:
+        raise ApiError(403, {"comment": ["forbidden"]})
+    # Yazar yazmadan önce yüklenir ve commit sonrası yeniden okunmaz: o arada hesabı silinen yazar cevapta
+    # boş kalmaz.
+    if comment.author is None:
+        raise _not_found()
+    change = comment_likes.add if liked else comment_likes.remove
+    change(session, user.id, comment.id)
+    comments.save_and_keep_loaded(session)
+    return comment
+
+
+def like_counts(session: Session, comment_ids: Iterable[int]) -> dict[int, int]:
+    """Yorum başına beğenen kullanıcı sayısı; hiç beğenilmemiş yorum sözlükte yer almaz."""
+    ids = set(comment_ids)
+    if not ids:
+        return {}
+    return comment_likes.counts_by_comment(session, ids)
+
+
+def liked_ids(session: Session, viewer: User | None, comment_ids: Iterable[int]) -> set[int]:
+    """`comment_ids` içinden `viewer`ın beğendikleri; oturum yoksa (`None`) boş."""
+    ids = set(comment_ids)
+    if viewer is None or not ids:
+        return set()
+    return comment_likes.liked_among(session, viewer.id, ids)
 
 
 def update(session: Session, article: Article, user: User, comment_id: str, body: Any) -> Comment:

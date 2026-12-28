@@ -45,6 +45,10 @@ def _comment(comment: Comment, slug: str, title: str) -> dict[str, Any]:
     }
 
 
+def _liked_comment(comment_id: int, slug: str, title: str) -> dict[str, Any]:
+    return {"id": comment_id, "article": _reference(slug, title)}
+
+
 def _notification(notification: Notification, actor: str, slug: str | None, title: str | None) -> dict[str, Any]:
     return {
         "type": notification.type,
@@ -67,6 +71,7 @@ def export_response(export: Export) -> dict[str, Any]:
         "hideCovers": export.hide_covers,
         "articles": [_article(article) for article in export.articles],
         "comments": [_comment(*row) for row in export.comments],
+        "likedComments": [_liked_comment(*row) for row in export.liked_comments],
         "favorites": [_reference(*row) for row in export.favorites],
         "following": export.following,
         "followers": export.followers,

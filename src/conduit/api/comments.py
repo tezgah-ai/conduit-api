@@ -7,12 +7,14 @@ from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.comment import Comment
+from conduit.models.user import User
 from conduit.services import articles, comments, follows, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
+    """`likesCount` ve `liked` yeni yorumun değerleridir; var olan yorum `_comments` ile döner."""
     return {
         "id": comment.id,
         "createdAt": timestamp(comment.created_at),
@@ -21,8 +23,21 @@ def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
         "editedAt": None if comment.edited_at is None else timestamp(comment.edited_at),
         "hidden": comment.hidden,
         "parentId": comment.parent_id,
+        "likesCount": 0,
+        "liked": False,
         "author": author_profile(comment.author, following),
     }
+
+
+def _comments(session: Session, found: list[Comment], viewer: User | None) -> list[dict[str, Any]]:
+    """Var olan yorumların cevap biçimi; `viewer` isteği yapandır. Sorgu sayısı yorum sayısıyla artmaz."""
+    followed = follows.following_ids(session, viewer, (comment.author_id for comment in found))
+    # Yazarlar beğeni sorgularından önce okunur: arada silinen hesap cevapta boş yazar bırakmaz.
+    bodies = [_comment(comment, comment.author_id in followed) for comment in found]
+    ids = [body["id"] for body in bodies]
+    counts = comments.like_counts(session, ids)
+    liked = comments.liked_ids(session, viewer, ids)
+    return [{**body, "likesCount": counts.get(body["id"], 0), "liked": body["id"] in liked} for body in bodies]
 
 
 @router.post("/articles/{slug}/comments", status_code=status.HTTP_201_CREATED)
@@ -61,9 +76,7 @@ def list_comments(
 ) -> dict[str, list[dict[str, Any]]]:
     viewer = users.identify(session, authorization)
     article = articles.get_published(session, slug)
-    found = comments.list_for(session, article, viewer)
-    followed = follows.following_ids(session, viewer, (comment.author_id for comment in found))
-    return {"comments": [_comment(comment, comment.author_id in followed) for comment in found]}
+    return {"comments": _comments(session, comments.list_for(session, article, viewer), viewer)}
 
 
 @router.put("/articles/{slug}/comments/{comment_id}")
@@ -77,8 +90,8 @@ def update_comment(
     # Sıra: kimlik, makale, yorum, sahiplik, alanlar.
     user = users.authenticate(session, authorization)
     article = articles.get_published(session, slug)
-    # Yalnızca sahibi düzenler; kullanıcı kendini takip edemediği için `following` yanlıştır.
-    return {"comment": _comment(comments.update(session, article, user, comment_id, body))}
+    comment = comments.update(session, article, user, comment_id, body)
+    return {"comment": _comments(session, [comment], user)[0]}
 
 
 def _set_hidden(
@@ -88,8 +101,7 @@ def _set_hidden(
     user = users.authenticate(session, authorization)
     article = articles.get_published(session, slug)
     comment = comments.set_hidden(session, article, user, comment_id, hidden)
-    followed = follows.following_ids(session, user, [comment.author_id])
-    return {"comment": _comment(comment, comment.author_id in followed)}
+    return {"comment": _comments(session, [comment], user)[0]}
 
 
 @router.post("/articles/{slug}/comments/{comment_id}/hide")
@@ -110,6 +122,36 @@ def unhide_comment(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, dict[str, Any]]:
     return _set_hidden(session, authorization, slug, comment_id, False)
+
+
+def _set_liked(
+    session: Session, authorization: str | None, slug: str, comment_id: str, liked: bool
+) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, makale, görülebilen yorum, sahiplik.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    comment = comments.set_liked(session, article, user, comment_id, liked)
+    return {"comment": _comments(session, [comment], user)[0]}
+
+
+@router.post("/articles/{slug}/comments/{comment_id}/like")
+def like_comment(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_liked(session, authorization, slug, comment_id, True)
+
+
+@router.delete("/articles/{slug}/comments/{comment_id}/like")
+def unlike_comment(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_liked(session, authorization, slug, comment_id, False)
 
 
 @router.delete("/articles/{slug}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
