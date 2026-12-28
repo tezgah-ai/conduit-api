@@ -158,12 +158,19 @@ def update(session: Session, article: Article, user: User, comment_id: str, body
 
 
 def set_hidden(session: Session, article: Article, user: User, comment_id: str, hidden: bool) -> Comment:
-    """Sıra: yorum bu makalede yoksa 404, kullanıcı makalenin yazarı değilse 403."""
+    """Sıra: yorum bu makalede yoksa 404, kullanıcı makalenin yazarı değilse 403.
+
+    Yorum yazma sırasında silinirse veritabanı yazmayı reddeder; istek baştan çalışıp 404 döner.
+    """
     comment = _get(session, article, comment_id)
     if article.author_id != user.id:
         raise ApiError(403, {"comment": ["forbidden"]})
+    # Yazar yazmadan önce yüklenir ve commit sonrası yeniden okunmaz: o arada hesabı silinen yazar cevapta
+    # boş kalmaz.
+    if comment.author is None:
+        raise _not_found()
     comment.hidden = hidden
-    comments.save(session)
+    comments.save_and_keep_loaded(session)
     return comment
 
 

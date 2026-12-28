@@ -4,12 +4,13 @@ from dataclasses import dataclass
 from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
+from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
 from conduit.models.user import User
-from conduit.repositories import article_versions, articles, exports
+from conduit.repositories import article_versions, articles, exports, users
 
 
 @dataclass
@@ -40,14 +41,17 @@ class Export:
 
 
 def collect(session: Session, user: User) -> Export:
-    """Yalnızca `user`ın kayıtları. Bildirimleri okunmuş yapmaz, okuma saymaz."""
+    """Yalnızca `user`ın kayıtları. Bildirimleri okunmuş yapmaz, okuma saymaz.
+
+    Hesap okuma sırasında silinirse 401: yarım veri dönmez.
+    """
     # Zamanı gelen taslaklar öteki makale okumalarındaki gibi yayımlanmış görünür.
     articles.publish_due(session)
     user_id = user.id
     versions: dict[int, list[ArticleVersion]] = {}
     for version in article_versions.find_by_author(session, user_id):
         versions.setdefault(version.article_id, []).append(version)
-    return Export(
+    export = Export(
         username=user.username,
         email=user.email,
         bio=user.bio,
@@ -69,3 +73,7 @@ def collect(session: Session, user: User) -> Export:
         pinned_article=exports.pinned_article(session, user_id),
         reading_progress=exports.reading_progress(session, user_id),
     )
+    # Bütün okumalardan sonra: hesap silme tek transaction'dır, hesap hâlâ varsa okumalar eksiksizdir.
+    if not users.exists(session, user_id):
+        raise ApiError(401, {"token": ["is invalid"]})
+    return export
