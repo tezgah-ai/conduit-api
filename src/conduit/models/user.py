@@ -1,7 +1,10 @@
-from sqlalchemy import Index, Text, false, func
+from sqlalchemy import Index, Text, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from conduit.models import Base
+
+# Açılıp kapatılabilen bildirim türleri; her birinin `notify_<tür>` sütunu vardır.
+NOTIFICATION_TYPES = ("follow", "comment", "reply", "mention", "favorite", "article")
 
 
 class User(Base):
@@ -14,6 +17,16 @@ class User(Base):
     bio: Mapped[str | None] = mapped_column(Text)
     image: Mapped[str | None] = mapped_column(Text)
     hide_covers: Mapped[bool] = mapped_column(default=False, server_default=false())
+    notify_follow: Mapped[bool] = mapped_column(default=True, server_default=true())
+    notify_comment: Mapped[bool] = mapped_column(default=True, server_default=true())
+    notify_reply: Mapped[bool] = mapped_column(default=True, server_default=true())
+    notify_mention: Mapped[bool] = mapped_column(default=True, server_default=true())
+    notify_favorite: Mapped[bool] = mapped_column(default=True, server_default=true())
+    notify_article: Mapped[bool] = mapped_column(default=True, server_default=true())
+
+    @property
+    def notification_preferences(self) -> dict[str, bool]:
+        return {kind: getattr(self, f"notify_{kind}") for kind in NOTIFICATION_TYPES}
 
 
 # Teklik harf büyüklüğüne bakmaz.

@@ -145,7 +145,14 @@ def test_register_returns_user_without_password(client, record_property):
     assert response.headers["content-type"].startswith("application/json")
     user = response.json()["user"]
     token = user.pop("token")
-    assert user == {"username": "jake", "email": "jake@jake.jake", "bio": None, "image": None, "hideCovers": False}
+    assert user == {
+        "username": "jake",
+        "email": "jake@jake.jake",
+        "bio": None,
+        "image": None,
+        "hideCovers": False,
+        "notificationPreferences": dict.fromkeys(("follow", "comment", "reply", "mention", "favorite", "article"), True),
+    }
     assert len(token.split(".")) == 3
 
 

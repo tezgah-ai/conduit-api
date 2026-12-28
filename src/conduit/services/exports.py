@@ -21,6 +21,7 @@ class Export:
     bio: str | None
     image: str | None
     hide_covers: bool
+    notification_preferences: dict[str, bool]
     articles: list[Article]
     # Makale `id`si başına eski sürümler, en yeni önce; sürümü olmayan makale yoktur.
     versions: dict[int, list[ArticleVersion]]
@@ -52,6 +53,7 @@ def collect(session: Session, user: User) -> Export:
         bio=user.bio,
         image=user.image,
         hide_covers=user.hide_covers,
+        notification_preferences=user.notification_preferences,
         articles=exports.articles(session, user_id),
         versions=versions,
         comments=exports.comments(session, user_id),
