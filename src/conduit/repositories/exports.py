@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from conduit.models.article import Article
 from conduit.models.block import Block
 from conduit.models.comment import Comment
+from conduit.models.comment_like import CommentLike
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
 from conduit.models.notification import Notification
@@ -36,6 +37,18 @@ def comments(session: Session, user_id: int) -> list[Row[tuple[Comment, str, str
         select(Comment, Article.slug, Article.title)
         .join(Comment.article)
         .where(Comment.author_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Comment.created_at, Comment.id)
+    )
+    return list(session.execute(query))
+
+
+def liked_comments(session: Session, user_id: int) -> list[Row[tuple[int, str, str]]]:
+    """Beğenilen yorumların `id` ve makalelerinin `slug`, `title` değerleri, eski yorumdan yeniye."""
+    query = (
+        select(Comment.id, Article.slug, Article.title)
+        .join(Comment.article)
+        .join(CommentLike, CommentLike.comment_id == Comment.id)
+        .where(CommentLike.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Comment.created_at, Comment.id)
     )
     return list(session.execute(query))

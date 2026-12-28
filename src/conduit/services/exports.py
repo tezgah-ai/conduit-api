@@ -22,6 +22,7 @@ class Export:
     hide_covers: bool
     articles: list[Article]
     comments: list[Row[tuple[Comment, str, str]]]
+    liked_comments: list[Row[tuple[int, str, str]]]
     favorites: list[Row[tuple[str, str]]]
     following: list[str]
     followers: list[str]
@@ -46,6 +47,7 @@ def collect(session: Session, user: User) -> Export:
         hide_covers=user.hide_covers,
         articles=exports.articles(session, user_id),
         comments=exports.comments(session, user_id),
+        liked_comments=exports.liked_comments(session, user_id),
         favorites=exports.favorites(session, user_id),
         following=exports.following(session, user_id),
         followers=exports.followers(session, user_id),

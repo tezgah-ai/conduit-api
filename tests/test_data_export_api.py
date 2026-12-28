@@ -27,6 +27,7 @@ FIELDS = {
     "readingProgress",
     "pinnedArticle",
     "hideCovers",
+    "likedComments",
 }
 LISTS = (
     "articles",
