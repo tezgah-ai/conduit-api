@@ -28,6 +28,7 @@ FIELDS = {
     "pinnedArticle",
     "hideCovers",
     "likedComments",
+    "followedTags",
 }
 LISTS = (
     "articles",
