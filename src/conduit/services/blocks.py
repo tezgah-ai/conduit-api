@@ -1,14 +1,14 @@
 from sqlalchemy.orm import Session
 
 from conduit.models.user import User
-from conduit.repositories import articles, blocks, follows, users
+from conduit.repositories import articles, blocks, follows, series_follows, users
 from conduit.services import notifications
 
 
 def block(session: Session, blocker: User, blocked: User) -> None:
     """Tekrarlanabilir; kullanıcının kendini engellemesi kaydedilmez.
 
-    İki yöndeki takipler ve takip bildirimleri engel kaydıyla aynı transaction'da kaldırılır.
+    İki yöndeki yazar ve seri takipleri ile takip bildirimleri engel kaydıyla aynı transaction'da kaldırılır.
     """
     if blocker.id == blocked.id:
         return
@@ -18,6 +18,7 @@ def block(session: Session, blocker: User, blocked: User) -> None:
     blocks.add(session, blocker.id, blocked.id)
     for follower, followed in ((blocker, blocked), (blocked, blocker)):
         follows.remove(session, follower.id, followed.id)
+        series_follows.remove_all(session, follower.id, followed.id)
         notifications.unfollowed(session, follower, followed)
     blocks.save(session)
 

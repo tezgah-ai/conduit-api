@@ -8,7 +8,7 @@ from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import KEPT_FOR, Article
 from conduit.models.user import User
-from conduit.services import articles, favorites, follows, read_later, reading_progress, reads, users
+from conduit.services import articles, favorites, follows, read_later, reading_progress, reads, series_follows, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -144,6 +144,7 @@ def list_article_stats(
             "readCount": row.read_count,
             "favoritesCount": row.favorites_count,
             "commentsCount": row.comments_count,
+            "seriesFollowersCount": row.series_followers_count,
         }
         for row in articles.stats(session, user)
     ]
@@ -276,6 +277,42 @@ def read_series(slug: str, session: Annotated[Session, Depends(get_session)]) ->
         return {"series": None}
     name, parts = found
     return {"series": {"name": name, "articles": [{"slug": part, "title": title} for part, title in parts]}}
+
+
+def _series_follow_response(following: bool) -> dict[str, dict[str, bool]]:
+    return {"series": {"following": following}}
+
+
+# Sıra: kimlik, yayımlanmış makale, seri.
+@router.get("/articles/{slug}/series/follow")
+def read_series_follow(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, bool]]:
+    user = users.authenticate(session, authorization)
+    return _series_follow_response(series_follows.is_following(session, user, slug))
+
+
+@router.post("/articles/{slug}/series/follow")
+def follow_series(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, bool]]:
+    user = users.authenticate(session, authorization)
+    return _series_follow_response(series_follows.follow(session, user, slug))
+
+
+@router.delete("/articles/{slug}/series/follow")
+def unfollow_series(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, bool]]:
+    user = users.authenticate(session, authorization)
+    series_follows.unfollow(session, user, slug)
+    return _series_follow_response(False)
 
 
 @router.get("/articles/{slug}/reads")

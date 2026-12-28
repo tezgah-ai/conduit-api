@@ -10,6 +10,7 @@ from conduit.models.follow import Follow
 from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
+from conduit.models.series_follow import SeriesFollow
 from conduit.models.user import User
 from conduit.repositories import notifications
 
@@ -188,8 +189,10 @@ def find_series_names(session: Session, author_id: int) -> list[tuple[str, str]]
     return [(key, name) for key, name in session.execute(query)]
 
 
-def find_stats(session: Session, author_id: int) -> list[Row[tuple[str, str, int, int, int]]]:
-    """Yazarın yayımlanmış makalelerinin `slug`, `title` ve okunma, favori, gizlenmemiş yorum sayıları.
+def find_stats(session: Session, author_id: int) -> list[Row[tuple[str, str, int, int, int, int | None]]]:
+    """Yazarın yayımlanmış makalelerinin `slug`, `title`, okunma, favori, gizlenmemiş yorum ve seri takipçisi sayıları.
+
+    Seri takipçisi sayısı serisiz makalede `None` olur.
 
     En çok okunan önce, eşitlikte yeni yayımlanan önce. Tek ifadedir: sayılar için makale başına ayrı sorgu
     atılmaz ve araya giren bir silme listeyi yarım bırakamaz.
@@ -201,6 +204,12 @@ def find_stats(session: Session, author_id: int) -> list[Row[tuple[str, str, int
         return query.scalar_subquery()
 
     read_count = count_of(ArticleRead).label("read_count")
+    series_followers = (
+        select(func.count())
+        .select_from(SeriesFollow)
+        .where(SeriesFollow.author_id == Article.author_id, SeriesFollow.series_key == Article.series_key)
+        .scalar_subquery()
+    )
     query = (
         select(
             Article.slug,
@@ -208,6 +217,7 @@ def find_stats(session: Session, author_id: int) -> list[Row[tuple[str, str, int
             read_count,
             count_of(Favorite).label("favorites_count"),
             count_of(Comment, Comment.hidden.is_(False)).label("comments_count"),
+            case((Article.series_key.is_not(None), series_followers)).label("series_followers_count"),
         )
         .where(Article.author_id == author_id, Article.draft.is_(False), Article.deleted_at.is_(None))
         .order_by(read_count.desc(), Article.created_at.desc(), Article.id.desc())
