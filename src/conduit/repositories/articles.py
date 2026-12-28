@@ -1,12 +1,14 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, ScalarSelect, case, delete, func, null, or_, select, tuple_, update
+from sqlalchemy import ColumnElement, Row, ScalarSelect, case, delete, func, null, or_, select, tuple_, update
 from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload, selectinload
 
 from conduit.models.article import KEPT_FOR, Article, ArticleSlug
+from conduit.models.comment import Comment
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
 from conduit.models.pin import Pin
+from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
 from conduit.models.user import User
 from conduit.repositories import notifications
@@ -184,6 +186,33 @@ def find_series_names(session: Session, author_id: int) -> list[tuple[str, str]]
         .order_by(Article.created_at.desc(), Article.id.desc())
     )
     return [(key, name) for key, name in session.execute(query)]
+
+
+def find_stats(session: Session, author_id: int) -> list[Row[tuple[str, str, int, int, int]]]:
+    """Yazarın yayımlanmış makalelerinin `slug`, `title` ve okunma, favori, gizlenmemiş yorum sayıları.
+
+    En çok okunan önce, eşitlikte yeni yayımlanan önce. Tek ifadedir: sayılar için makale başına ayrı sorgu
+    atılmaz ve araya giren bir silme listeyi yarım bırakamaz.
+    """
+    publish_due(session)
+
+    def count_of(model: type[ArticleRead | Favorite | Comment], *conditions: ColumnElement[bool]) -> ScalarSelect[int]:
+        query = select(func.count()).select_from(model).where(model.article_id == Article.id, *conditions)
+        return query.scalar_subquery()
+
+    read_count = count_of(ArticleRead).label("read_count")
+    query = (
+        select(
+            Article.slug,
+            Article.title,
+            read_count,
+            count_of(Favorite).label("favorites_count"),
+            count_of(Comment, Comment.hidden.is_(False)).label("comments_count"),
+        )
+        .where(Article.author_id == author_id, Article.draft.is_(False), Article.deleted_at.is_(None))
+        .order_by(read_count.desc(), Article.created_at.desc(), Article.id.desc())
+    )
+    return list(session.execute(query))
 
 
 def _page(
