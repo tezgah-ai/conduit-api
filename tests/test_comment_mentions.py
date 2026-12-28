@@ -399,7 +399,7 @@ def test_mentioned_account_deleted_during_comment_gives_no_server_error(
 
 @pytest.mark.parametrize(
     "text",
-    ["@", "@ @", "@...", "@'", "@" + "a" * 10_000, "@" + LONG_NAME + "u"],
+    ["@", "@ @", "@...", "@'", "@" + "a" * 4_000,"@" + LONG_NAME + "u"],
     ids=["only-at", "two-ats", "punctuation", "apostrophe", "very-long", "one-over-max"],
 )
 def test_empty_or_too_long_candidate_is_accepted_and_ignored(client, connection, record_property, text):
@@ -435,8 +435,11 @@ def test_only_first_ten_users_in_text_order_are_notified(client, connection, rec
 
 
 def _unmatched_mentions():
-    """Kimseyle eşleşmeyen 110 farklı etiket; aday ad sayıları toplamda 10.000'i aşar."""
-    return " ".join(f"@x{number}" + "." * 97 for number in range(1, 111))
+    """Kimseyle eşleşmeyen 700 farklı etiket; aday ad sayıları toplamda 10.000'i aşar, metin yorum sınırına sığar.
+
+    Etiketler tek kelimedir: ad her kesme işaretinde bitebildiği için her etiketin yaklaşık 20 adayı olur.
+    """
+    return "".join(f"@{number}'" for number in range(100, 800))
 
 
 def test_candidate_batches_continue_until_end_of_text(record_property):

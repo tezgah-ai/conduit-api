@@ -107,7 +107,7 @@ def test_edited_at_is_kept_when_comment_is_listed_hidden_and_unhidden(client, re
 # 1.3: endpoint ve kontroller
 
 
-@pytest.mark.parametrize("body", ["yeni metin", "  iki\nsatır  ", "   ", "**x** <b>y</b>", "a" * 10000],
+@pytest.mark.parametrize("body", ["yeni metin", "  iki\nsatır  ", "   ", "**x** <b>y</b>", "a" * 5000],
                          ids=["plain", "kept-as-sent", "only-spaces", "markup", "long"])
 def test_put_comment_stores_body_as_sent(client, record_property, body):
     record_property("wi", "add-comment-editing#1.3")
