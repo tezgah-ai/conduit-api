@@ -4,6 +4,7 @@ from typing import Any
 
 from conduit.api.formats import timestamp
 from conduit.models.article import Article
+from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
 from conduit.services.exports import Export
@@ -17,7 +18,17 @@ def _reference(slug: str, title: str) -> dict[str, str]:
     return {"slug": slug, "title": title}
 
 
-def _article(article: Article) -> dict[str, Any]:
+def _version(version: ArticleVersion) -> dict[str, Any]:
+    return {
+        "savedAt": timestamp(version.saved_at),
+        "title": version.title,
+        "description": version.description,
+        "body": version.body,
+        "tagList": version.tag_list,
+    }
+
+
+def _article(article: Article, versions: list[ArticleVersion]) -> dict[str, Any]:
     return {
         "slug": article.slug,
         "title": article.title,
@@ -30,6 +41,7 @@ def _article(article: Article) -> dict[str, Any]:
         "commentsClosed": article.comments_closed,
         "createdAt": timestamp(article.created_at),
         "updatedAt": timestamp(article.updated_at),
+        "versions": [_version(version) for version in versions],
     }
 
 
@@ -70,8 +82,12 @@ def export_response(export: Export) -> dict[str, Any]:
         "exportedAt": timestamp(datetime.now(UTC)),
         "user": {"username": export.username, "email": export.email, "bio": export.bio, "image": export.image},
         "hideCovers": export.hide_covers,
+<<<<<<< HEAD
         "notificationPreferences": export.notification_preferences,
         "articles": [_article(article) for article in export.articles],
+=======
+        "articles": [_article(article, export.versions.get(article.id, [])) for article in export.articles],
+>>>>>>> origin/main
         "comments": [_comment(*row) for row in export.comments],
         "likedComments": [_liked_comment(*row) for row in export.liked_comments],
         "favorites": [_reference(*row) for row in export.favorites],
