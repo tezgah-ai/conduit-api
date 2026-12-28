@@ -45,6 +45,8 @@ def _unique_slug(session: Session, title: str, article_id: int | None = None) ->
 
 def create(session: Session, author: User, body: Any) -> Article:
     fields = validate_article_create(body)
+    # Süresi dolan silinmiş makalenin `slug`'ı serbesttir.
+    articles.purge_expired(session)
     while True:
         slug = _unique_slug(session, fields["title"])
         article = Article(
@@ -202,6 +204,8 @@ def update(session: Session, article: Article, body: Any) -> Article:
     yayım anı olur.
     """
     article_id = article.id
+    # Döngüden önce: commit eder, aşağıdaki satır kilidini bırakırdı.
+    articles.purge_expired(session)
     while True:
         # Aynı makaleyi aynı anda değiştiren istekler sıraya girer; karşılaştırma güncel başlıkla yapılır.
         article = articles.lock(session, article_id)
@@ -239,4 +243,27 @@ def update(session: Session, article: Article, body: Any) -> Article:
 
 
 def delete(session: Session, article: Article) -> None:
-    articles.delete(session, article)
+    """Makaleyi silinen yazılara taşır."""
+    if not articles.mark_deleted(session, article.id):
+        # Aynı anda gelen başka bir istek makaleyi sildi.
+        raise _not_found()
+
+
+def deleted(session: Session, author: User) -> list[Article]:
+    """`author`ın silinen yazıları, son silinen önce."""
+    return articles.find_deleted(session, author.id)
+
+
+def restore(session: Session, author: User, slug: str) -> Article:
+    """`author`ın silinen yazısını geri getirir; yoksa 404."""
+    # NUL karakteri veritabanına sorulamaz; böyle bir slug zaten yoktur.
+    article = None if "\x00" in slug else articles.restore(session, author.id, slug)
+    if article is None:
+        raise _not_found()
+    return article
+
+
+def purge(session: Session, author: User, slug: str) -> None:
+    """`author`ın silinen yazısını kalıcı olarak siler; yoksa 404."""
+    if "\x00" in slug or not articles.purge(session, author.id, slug):
+        raise _not_found()

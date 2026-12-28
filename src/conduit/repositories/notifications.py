@@ -1,4 +1,4 @@
-from sqlalchemy import delete, false, func, literal, select, update
+from sqlalchemy import ColumnElement, delete, false, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -63,11 +63,16 @@ def remove_favorite(session: Session, actor_id: int, article_id: int) -> None:
     )
 
 
+def of_visible_article() -> ColumnElement[bool]:
+    """Silinmiş makalenin bildirimi saklanır ama gösterilmez, sayılmaz ve okunmuş yapılmaz."""
+    return ~Notification.article.has(Article.deleted_at.is_not(None))
+
+
 def find_by_recipient(session: Session, recipient_id: int, limit: int, offset: int) -> list[Notification]:
     """Kullanıcının bildirimlerinin en yeniden eskiye istenen dilimi."""
     query = (
         select(Notification)
-        .where(Notification.recipient_id == recipient_id)
+        .where(Notification.recipient_id == recipient_id, of_visible_article())
         .options(selectinload(Notification.actor), selectinload(Notification.article))
         .order_by(Notification.created_at.desc(), Notification.id.desc())
         .limit(limit)
@@ -79,7 +84,7 @@ def find_by_recipient(session: Session, recipient_id: int, limit: int, offset: i
 def counts(session: Session, recipient_id: int) -> tuple[int, int]:
     """`(toplam, okunmamış)`; tek sorgu."""
     query = select(func.count(), func.count().filter(Notification.read.is_(False))).where(
-        Notification.recipient_id == recipient_id
+        Notification.recipient_id == recipient_id, of_visible_article()
     )
     total, unread = session.execute(query).one()
     return total, unread
@@ -88,7 +93,7 @@ def counts(session: Session, recipient_id: int) -> tuple[int, int]:
 def mark_all_read(session: Session, recipient_id: int) -> None:
     session.execute(
         update(Notification)
-        .where(Notification.recipient_id == recipient_id, Notification.read.is_(False))
+        .where(Notification.recipient_id == recipient_id, Notification.read.is_(False), of_visible_article())
         .values(read=True)
     )
     session.commit()

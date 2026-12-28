@@ -136,7 +136,9 @@ def test_deleting_article_or_account_removes_pin_record(client, connection, reco
     assert connection.execute(count).scalar_one() == 1
 
     if target == "article":
-        response = client.delete(f"/api/articles/{slug}", headers=headers)
+        assert client.delete(f"/api/articles/{slug}", headers=headers).status_code == 204
+        # Bağlı kayıt ancak kalıcı silmede silinir.
+        response = client.delete(f"/api/user/deleted-articles/{slug}", headers=headers)
     else:
         response = client.request("DELETE", "/api/user", headers=headers, json={"user": {"password": "jakejake"}})
 

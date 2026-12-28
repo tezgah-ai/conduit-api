@@ -147,6 +147,8 @@ def test_deleting_article_frees_all_its_slugs(client, connection, record_propert
 
     if how == "api":
         assert client.delete(f"/api/articles/{second}", headers=headers).status_code == 204
+        # `slug`'lar ancak kalıcı silmede serbest kalır.
+        assert client.delete(f"/api/user/deleted-articles/{second}", headers=headers).status_code == 204
     else:
         # Kayıtları veritabanı siler (cascade); uygulama kodu çalışmaz.
         connection.execute(delete(Article).where(Article.slug == second))
