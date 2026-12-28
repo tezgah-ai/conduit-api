@@ -24,6 +24,8 @@ MAX_PROGRESS = 100
 MAX_SEARCH_LENGTH = 100
 # Seri adının boşlukları düzenlendikten sonraki en fazla karakter sayısı.
 MAX_SERIES_LENGTH = 100
+# Takip edilebilen etiketin en fazla karakter sayısı.
+MAX_FOLLOWED_TAG_LENGTH = 100
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
 MAX_BIGINT = 2**63 - 1
 # ISO 8601 tarih-saat; saat dilimi (`Z` ya da `±HH:mm`) zorunludur.
@@ -117,6 +119,17 @@ def validate_search(q: str | None) -> str | None:
     if len(text) > MAX_SEARCH_LENGTH:
         raise ApiError(422, {"q": [f"is too long (maximum is {MAX_SEARCH_LENGTH} characters)"]})
     return text or None
+
+
+def validate_tag(tag: str) -> None:
+    """Takip edilecek etiket saklanamıyorsa ya da çok uzunsa 422 üretir."""
+    if not _is_text(tag):
+        error = INVALID
+    elif len(tag) > MAX_FOLLOWED_TAG_LENGTH:
+        error = f"is too long (maximum is {MAX_FOLLOWED_TAG_LENGTH} characters)"
+    else:
+        return
+    raise ApiError(422, {"tag": [error]})
 
 
 def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool = True) -> dict[str, str]:

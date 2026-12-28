@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, Row, ScalarSelect, case, delete, func, null, or_, select, tuple_, update
+from sqlalchemy import ColumnElement, Row, ScalarSelect, any_, case, delete, func, null, or_, select, tuple_, update
 from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload, selectinload
 
 from conduit.models.article import KEPT_FOR, Article, ArticleSlug
+from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
@@ -11,6 +12,7 @@ from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
 from conduit.models.series_follow import SeriesFollow
+from conduit.models.tag_follow import TagFollow
 from conduit.models.user import User
 from conduit.repositories import notifications
 
@@ -116,9 +118,25 @@ def find(
 
 
 def find_by_followed(session: Session, follower_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
-    """`follower_id` kullanıcısının takip ettiği yazarların yayımlanmış makaleleri; dilim ve toplam `find` gibidir."""
+    """`follower_id` kullanıcısının takip ettiği yazarların ya da etiketlerin yayımlanmış makaleleri.
+
+    Kendi makaleleri ve engellediği kullanıcıların makaleleri dahil değildir. Dilim ve toplam `find` gibidir.
+    """
     followed = select(Follow.followed_id).where(Follow.follower_id == follower_id)
-    return _page(session, [Article.draft.is_(False), Article.author_id.in_(followed)], limit, offset)
+    blocked = select(Block.blocked_id).where(Block.blocker_id == follower_id)
+    # `EXISTS`: birden çok takibe uyan makale bir kez döner ve bir kez sayılır.
+    has_followed_tag = (
+        select(TagFollow.tag)
+        .where(TagFollow.follower_id == follower_id, TagFollow.tag == any_(Article.tag_list))
+        .exists()
+    )
+    conditions = [
+        Article.draft.is_(False),
+        or_(Article.author_id.in_(followed), has_followed_tag),
+        Article.author_id != follower_id,
+        Article.author_id.not_in(blocked),
+    ]
+    return _page(session, conditions, limit, offset)
 
 
 def find_drafts(session: Session, author_id: int, limit: int, offset: int) -> tuple[list[Article], int]:

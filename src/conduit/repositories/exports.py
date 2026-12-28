@@ -17,6 +17,7 @@ from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
 from conduit.models.reading_progress import ReadingProgress
+from conduit.models.tag_follow import TagFollow
 from conduit.models.user import User
 from conduit.repositories.notifications import of_visible_article
 
@@ -117,6 +118,12 @@ def following(session: Session, user_id: int) -> list[str]:
         .where(Follow.follower_id == user_id)
         .order_by(User.username)
     )
+    return list(session.scalars(query))
+
+
+def followed_tags(session: Session, user_id: int) -> list[str]:
+    """Takip edilen etiketler."""
+    query = select(TagFollow.tag).where(TagFollow.follower_id == user_id).order_by(TagFollow.tag)
     return list(session.scalars(query))
 
 

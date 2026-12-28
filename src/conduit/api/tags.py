@@ -1,12 +1,23 @@
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy.orm import Session
+from starlette.convertors import StringConvertor, register_url_convertor
 
 from conduit.core.database import get_session
-from conduit.services import articles
+from conduit.core.retry import RetryOnDeletedRoute
+from conduit.services import articles, tag_follows, users
 
-router = APIRouter()
+
+class _TagConvertor(StringConvertor):
+    """Etiket `/` ve satır sonu dahil her karakteri içerebilir; `path` satır sonunu eşleştirmez."""
+
+    regex = r"[\s\S]+"
+
+
+register_url_convertor("tag", _TagConvertor())
+
+router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 # Oturum istemez; `Authorization` header'ı okunmaz.
@@ -14,3 +25,38 @@ router = APIRouter()
 def list_tags(session: Annotated[Session, Depends(get_session)]) -> dict[str, list[str] | dict[str, int]]:
     counts = articles.tags(session)
     return {"tags": list(counts), "tagCounts": counts}
+
+
+@router.get("/tags/followed")
+def list_followed_tags(
+    session: Annotated[Session, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
+) -> dict[str, list[str]]:
+    user = users.authenticate(session, authorization)
+    return {"tags": tag_follows.followed(session, user)}
+
+
+def _follow_response(tag: str, following: bool) -> dict[str, dict[str, Any]]:
+    return {"tag": {"name": tag, "following": following}}
+
+
+@router.post("/tags/{tag:tag}/follow")
+def follow_tag(
+    tag: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    # Kimlik kontrolü etiket doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    tag_follows.follow(session, user, tag)
+    return _follow_response(tag, True)
+
+
+@router.delete("/tags/{tag:tag}/follow")
+def unfollow_tag(
+    tag: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    tag_follows.unfollow(session, user, tag)
+    return _follow_response(tag, False)
