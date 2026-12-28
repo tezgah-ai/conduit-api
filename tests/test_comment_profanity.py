@@ -1,4 +1,6 @@
-"""Yorumlarda küfür engeli: `contains_profanity` ve yorum ekleme/düzenleme endpoint'leri."""
+"""Yorumlarda küfür engeli: `contains_profanity`, `visible_text` ve yorum ekleme/düzenleme endpoint'leri."""
+import time
+
 import pytest
 
 PROFANITY_ERROR = {"errors": {"body": ["contains profanity"]}}
@@ -225,3 +227,188 @@ def test_look_alike_words_are_accepted_while_profanity_is_rejected(client, recor
     assert edited.json()["comment"]["body"] == clean
     _assert_rejected(_put(client, headers, slug, comment["id"], f"{clean}, shit"))
     assert _list(client, slug) == [edited.json()["comment"]]
+
+
+# add-comment-formatting 1.1: yorum metninin ekranda okunan hali
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("**bir** __iki__ *üç* _dört_", "bir iki üç dört"),
+        ("[belge](https://example.com/docs) burada", "belge burada"),
+        ("[**kalın** bağ](https://example.com)", "kalın bağ"),
+        ("[tıkla](javascript:window.__xss=1) ve [bak](data:text/html,x)", "tıkla ve bak"),
+        ("![kedi](https://example.com/kedi.png)", "!kedi"),
+        (r"\*yıldız\* \_çizgi\_", "*yıldız* _çizgi_"),
+        ("2 * 3 * 4, **yarım, www.example.com, notlar.md", "2 * 3 * 4, **yarım, www.example.com, notlar.md"),
+    ],
+    ids=["emphasis", "link", "emphasis-in-link", "unsafe-links", "image", "escapes", "unmatched"],
+)
+def test_visible_text_is_what_the_comment_reads_as(record_property, text, expected):
+    record_property("wi", "add-comment-formatting#1.1")
+    from conduit.services.comment_text import visible_text
+
+    assert visible_text(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("<b>x</b>", "<b>x</b>"),
+        ('<img src="x" onerror="window.__xss = 1">', '<img src="x" onerror="window.__xss = 1">'),
+        ("&amp; &#42;", "&amp; &#42;"),
+        ("<https://example.com>", "<https://example.com>"),
+        ("`kod`", "`kod`"),
+        ("`**kalın**`", "`kalın`"),
+        ("# Başlık", "# Başlık"),
+        ("- madde", "- madde"),
+        ("> alıntı", "> alıntı"),
+        ("~~çizik~~", "~~çizik~~"),
+    ],
+    ids=["html", "html-image", "entity", "autolink", "code", "emphasis-in-backticks", "heading", "list", "quote",
+         "strikethrough"],
+)
+def test_visible_text_keeps_other_markdown_as_written(record_property, text, expected):
+    record_property("wi", "add-comment-formatting#1.1")
+    from conduit.services.comment_text import visible_text
+
+    assert visible_text(text) == expected
+
+
+@pytest.mark.parametrize("text", ["sh\nit", "sh  \nit", "sh\\\nit", "sh\n\nit"],
+                         ids=["soft-break", "hard-break", "backslash-break", "blank-line"])
+def test_line_breaks_keep_words_apart(record_property, text):
+    record_property("wi", "add-comment-formatting#1.1")
+    from conduit.services.comment_text import visible_text
+    from conduit.services.profanity import contains_profanity
+
+    assert visible_text(text).split() == ["sh", "it"]
+    assert contains_profanity(text) is False
+
+
+# add-comment-formatting 1.2: yazılan metin ve okunan hal
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sh**it**",
+        "sh__it__",
+        "s*h*i*t",
+        "s_h_i_t",
+        "SİK_TİR",
+        r"sh\*it",
+        r"sh\_it",
+        "sh[it](https://example.com)",
+        "[**sh**](https://example.com)it",
+        "sh[it](javascript:window.__xss=1)",
+        "bu p**iç** burada",
+    ],
+    ids=["strong", "underscore-strong", "single-stars", "single-underscores", "dotted-capital-i", "escaped-star",
+         "escaped-underscore", "link", "emphasis-in-link", "unsafe-link", "in-sentence"],
+)
+def test_profanity_split_by_formatting_is_found(record_property, text):
+    record_property("wi", "add-comment-formatting#1.2")
+    from conduit.services.profanity import contains_profanity
+
+    assert contains_profanity(text) is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "*shit*",
+        "ne_amk",
+        "[temiz](https://example.com/shit)",
+        '[temiz](https://example.com "shit")',
+        "![temiz](shit)",
+    ],
+    ids=["emphasized", "underscore", "link-address", "link-title", "image-address"],
+)
+def test_profanity_in_written_text_is_still_found(record_property, text):
+    record_property("wi", "add-comment-formatting#1.2")
+    from conduit.services.profanity import contains_profanity
+
+    assert contains_profanity(text) is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "f*ck",
+        "s.h.i.t",
+        "sh1t",
+        "sh ** it",
+        "**Güzel** _yazı_, sh ** it, dosya_adi_son",
+    ],
+    ids=["masked", "dotted", "leet", "spaced", "formatted-clean"],
+)
+def test_text_that_does_not_read_as_a_listed_word_is_accepted(record_property, text):
+    record_property("wi", "add-comment-formatting#1.2")
+    from conduit.services.profanity import contains_profanity
+
+    assert contains_profanity(text) is False
+
+
+# add-comment-formatting 1.3: ekleme ve düzenleme endpoint'leri
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sh**it**",
+        "sh__it__",
+        r"sh\*it",
+        r"sh\_it",
+        "sh[it](https://example.com)",
+        "[**sh**](https://example.com)it",
+    ],
+    ids=["strong", "underscore-strong", "escaped-star", "escaped-underscore", "link", "emphasis-in-link"],
+)
+def test_add_and_edit_reject_profanity_split_by_formatting(client, record_property, text):
+    record_property("wi", "add-comment-formatting#1.3")
+    headers, slug, comment = _setup(client)
+
+    _assert_rejected(_post(client, headers, slug, text))
+    _assert_rejected(_put(client, headers, slug, comment["id"], text))
+    assert _list(client, slug) == [comment]
+
+
+def test_formatted_clean_comment_is_stored_as_sent(client, record_property):
+    record_property("wi", "add-comment-formatting#1.3")
+    text = r"**Güzel** _yazı_, sh ** it, f*ck, s.h.i.t, \*yıldız\*, [belge](https://example.com/docs)"
+
+    _, slug, comment = _setup(client, text)
+
+    assert comment["body"] == text
+    assert _list(client, slug) == [comment]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**" * 10_000,
+        "**a " * 5_000,
+        "*a_ " * 5_000 + "b** " * 5_000,
+        "[" * 10_000,
+        "[a](" * 3_000,
+        "[a](b " * 3_000,
+        '[a](b "' * 2_000,
+        "[" * 5_000 + "a" + "](b)" * 5_000,
+    ],
+    ids=["stars", "openers", "mixed-delimiters", "brackets", "half-links", "unclosed-links", "unclosed-titles",
+         "nested-links"],
+)
+def test_long_comment_with_repeated_markup_is_saved_quickly(client, record_property, text):
+    record_property("wi", "add-comment-formatting#1.3")
+    headers = _register(client)
+    slug = _article(client, headers)
+    started = time.monotonic()
+
+    response = _post(client, headers, slug, text)
+
+    # Sınır geniştir: yalnızca isteği kilitleyen (ör. üstel ya da çok yavaş karesel) işlemeyi yakalar.
+    assert time.monotonic() - started < 10
+    assert response.status_code == 201
+    assert response.json()["comment"]["body"] == text
