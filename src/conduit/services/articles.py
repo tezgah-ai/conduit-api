@@ -1,7 +1,7 @@
 import re
 import secrets
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from conduit.core.errors import ApiError
 from conduit.models.article import Article
+from conduit.models.article_version import ArticleVersion
 from conduit.models.user import User
-from conduit.repositories import articles, pins
+from conduit.repositories import article_versions, articles, pins
 from conduit.services.series import series_key
 from conduit.services.validation import validate_article_create, validate_article_update, validate_pagination, validate_search
 
@@ -21,6 +22,10 @@ RESERVED_SLUGS = {"feed", "drafts"}
 # Slug unique index'te tutulur; çok uzun başlık index sınırını aşmamalıdır.
 MAX_SLUG_LENGTH = 100
 FALLBACK_SLUG = "article"
+# Değiştiğinde önceki hâli sürüm olarak saklanan alanlar.
+VERSIONED_FIELDS = ("title", "description", "body", "tag_list")
+# `article_versions.id` kolonunun (PostgreSQL integer) alabileceği en büyük değer.
+MAX_VERSION_ID = 2**31 - 1
 
 
 def _slugify(title: str) -> str:
@@ -230,12 +235,28 @@ def pinned_ids(session: Session, article_ids: Iterable[int]) -> set[int]:
 def update(session: Session, article: Article, body: Any) -> Article:
     """Yalnızca gönderilen alanları değiştirir; başlıktan üretilen slug metni değişirse `slug` yenilenir.
 
-    Eski `slug` makaleyi açmaya devam eder.
+    Eski `slug` makaleyi açmaya devam eder. Başlık, açıklama, metin ya da etiketler değişiyorsa önceki hâl
+    sürüm olarak saklanır.
 
     `publishAt` taslağı zamanlar, `None` zamanlamayı iptal eder. Yayımlamada zamanlama silinir ve `created_at`
     yayım anı olur.
     """
-    article_id = article.id
+
+    def changes(current: Article) -> dict[str, Any]:
+        fields = validate_article_update(body, published=not current.draft)
+        if "tagList" in fields:
+            fields["tag_list"] = fields.pop("tagList")
+        if "publishAt" in fields:
+            fields["publish_at"] = fields.pop("publishAt")
+        if "series" in fields:
+            fields["series_key"] = _key_of(fields["series"])
+        return fields
+
+    return _change(session, article.id, changes)
+
+
+def _change(session: Session, article_id: int, changes: Callable[[Article], dict[str, Any]]) -> Article:
+    """`changes`in kilitli makale için döndürdüğü alanları yazar; boşsa makale değişmez."""
     # Döngüden önce: commit eder, aşağıdaki satır kilidini bırakırdı.
     articles.purge_expired(session)
     while True:
@@ -243,19 +264,19 @@ def update(session: Session, article: Article, body: Any) -> Article:
         article = articles.lock(session, article_id)
         if article is None:
             raise _not_found()
-        fields = validate_article_update(body, published=not article.draft)
+        fields = changes(article)
         if not fields:
             return article
-        if "tagList" in fields:
-            fields["tag_list"] = fields.pop("tagList")
-        if "publishAt" in fields:
-            fields["publish_at"] = fields.pop("publishAt")
-        if "series" in fields:
-            fields["series_key"] = _key_of(fields["series"])
         publishing = article.draft and fields.get("draft") is False
         slug = None
         if "title" in fields and _slugify(fields["title"]) != _slugify(article.title):
             slug = fields["slug"] = _unique_slug(session, fields["title"], article_id)
+        # Alanlar yazılmadan önce alınır. Geri alınan denemede sürüm de geri alınır.
+        if any(name in fields and fields[name] != getattr(article, name) for name in VERSIONED_FIELDS):
+            previous = {name: getattr(article, name) for name in VERSIONED_FIELDS}
+            article_versions.add(
+                session, ArticleVersion(article_id=article_id, saved_at=article.updated_at, **previous)
+            )
         for field, value in fields.items():
             setattr(article, field, value)
         article.updated_at = datetime.now(UTC)
@@ -274,6 +295,40 @@ def update(session: Session, article: Article, body: Any) -> Article:
                 raise
         else:
             return article
+
+
+def versions(session: Session, article: Article) -> list[ArticleVersion]:
+    """Makalenin eski sürümleri, en yeni önce. Yazarlık `get_own` ile önceden denetlenir."""
+    return article_versions.find(session, article.id)
+
+
+def version(session: Session, article: Article, version_id: str) -> ArticleVersion:
+    """Makalenin `version_id` sürümü; sayı olmayan ya da bu makaleye ait olmayan `id` için 404."""
+    found = None
+    # Çok uzun string `int()` sınırını aşar; önce uzunluğa bakılır.
+    if version_id.isascii() and version_id.isdigit() and len(version_id) <= len(str(MAX_VERSION_ID)):
+        number = int(version_id)
+        if number <= MAX_VERSION_ID:
+            found = article_versions.get(session, article.id, number)
+    if found is None:
+        raise ApiError(404, {"version": ["not found"]})
+    return found
+
+
+def restore_version(session: Session, article: Article, version_id: str) -> Article:
+    """Makaleyi eski sürümündeki hâline döndürür; güncelleme gibi şimdiki hâl saklanır ve `slug` yenilenir.
+
+    Makale zaten o hâldeyse hiçbir şey değişmez.
+    """
+    old = version(session, article, version_id)
+    # Döngüdeki commit'lerden önce okunur.
+    content = {name: getattr(old, name) for name in VERSIONED_FIELDS}
+
+    def changes(current: Article) -> dict[str, Any]:
+        same = all(getattr(current, name) == value for name, value in content.items())
+        return {} if same else dict(content)
+
+    return _change(session, article.id, changes)
 
 
 def delete(session: Session, article: Article) -> None:
