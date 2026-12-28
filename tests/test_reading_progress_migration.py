@@ -172,7 +172,9 @@ def test_deleting_article_or_account_removes_progress_rows(client, connection, r
     assert connection.execute(count).scalar_one() == 3
 
     if target == "article":
-        response = client.delete(f"/api/articles/{slug}", headers=headers["author"])
+        assert client.delete(f"/api/articles/{slug}", headers=headers["author"]).status_code == 204
+        # Bağlı kayıtlar ancak kalıcı silmede silinir.
+        response = client.delete(f"/api/user/deleted-articles/{slug}", headers=headers["author"])
     else:
         response = client.request(
             "DELETE", "/api/user", headers=headers[target], json={"user": {"password": "jakejake"}}

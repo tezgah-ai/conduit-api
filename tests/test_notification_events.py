@@ -182,7 +182,7 @@ def test_deleting_comment_deletes_only_its_notification(client, connection, reco
     assert _notifications(connection) == [("writer", "ali", "comment", slug, second)]
 
 
-def test_deleting_article_deletes_only_its_notifications(client, connection, record_property):
+def test_deleting_article_hides_only_its_notifications(client, record_property):
     record_property("wi", "add-notifications#1.3")
     writer, ali, _, slug = _setup(client)
     other = _article(client, writer, "Other")
@@ -193,10 +193,10 @@ def test_deleting_article_deletes_only_its_notifications(client, connection, rec
 
     assert client.delete(f"/api/articles/{slug}", headers=writer).status_code == 204
 
-    assert _notifications(connection) == [
-        ("writer", "ali", "follow", None, None),
-        ("writer", "ali", "favorite", other, None),
-    ]
+    body = client.get("/api/notifications", headers=writer).json()
+    shown = [(item["type"], item["article"] and item["article"]["slug"]) for item in body["notifications"]]
+    assert sorted(shown) == [("favorite", other), ("follow", None)]
+    assert (body["notificationsCount"], body["unreadCount"]) == (2, 2)
 
 
 @pytest.mark.parametrize("kind", ["follow", "favorite"])

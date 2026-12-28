@@ -148,7 +148,9 @@ def test_deleting_article_or_account_removes_read_records(client, connection, re
     assert connection.execute(count).scalar_one() == 2
 
     if target == "article":
-        response = client.delete(f"/api/articles/{slug}", headers=writer)
+        assert client.delete(f"/api/articles/{slug}", headers=writer).status_code == 204
+        # Bağlı kayıtlar ancak kalıcı silmede silinir.
+        response = client.delete(f"/api/user/deleted-articles/{slug}", headers=writer)
     else:
         headers = reader if target == "reader" else writer
         response = client.request("DELETE", "/api/user", headers=headers, json={"user": {"password": "jakejake"}})
