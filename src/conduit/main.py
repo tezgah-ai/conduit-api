@@ -7,6 +7,7 @@ from conduit.api import (
     notifications,
     password_resets,
     profiles,
+    share_links,
     tags,
     test_mails,
     users,
@@ -22,6 +23,7 @@ app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(version.router, prefix=API_PREFIX)
 app.include_router(users.router, prefix=API_PREFIX)
 app.include_router(articles.router, prefix=API_PREFIX)
+app.include_router(share_links.router, prefix=API_PREFIX)
 app.include_router(tags.router, prefix=API_PREFIX)
 app.include_router(comments.router, prefix=API_PREFIX)
 app.include_router(profiles.router, prefix=API_PREFIX)
