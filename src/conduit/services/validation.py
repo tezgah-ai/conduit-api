@@ -21,6 +21,8 @@ MAX_READER_ID_LENGTH = 64
 MAX_PROGRESS = 100
 # Arama metninin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_SEARCH_LENGTH = 100
+# Seri adının boşlukları düzenlendikten sonraki en fazla karakter sayısı.
+MAX_SERIES_LENGTH = 100
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
 MAX_BIGINT = 2**63 - 1
 # ISO 8601 tarih-saat; saat dilimi (`Z` ya da `±HH:mm`) zorunludur.
@@ -174,8 +176,9 @@ def validate_user_update(body: Any) -> dict[str, str | bool | None]:
 
 
 def _article_fields(article: dict[str, Any], required: tuple[str, ...], published: bool = False) -> dict[str, Any]:
-    """`required` alanlarını ve gönderildiyse `tagList`, `draft` ile `publishAt`i doğrular.
+    """`required` alanlarını ve gönderildiyse `tagList`, `draft`, `publishAt` ile `series`i doğrular.
 
+    `series`in kenar boşluğu atılır, ardışık boşlukları teke iner; boş ad `None` olur.
     Tekrar eden etiket bir kez kalır. `published` doğruysa `draft: true` ve `null` olmayan `publishAt` hatalıdır:
     yayımlanmış makale taslağa çevrilemez ve zamanlanamaz. `publishAt`, `draft: false` ile birlikte de hatalıdır.
     """
@@ -206,6 +209,16 @@ def _article_fields(article: dict[str, Any], required: tuple[str, ...], publishe
             fields["publishAt"] = moment
         else:
             errors["publishAt"] = [INVALID]
+    if "series" in article:
+        value = article["series"]
+        if value is not None and not _is_text(value):
+            errors["series"] = [INVALID]
+        else:
+            name = " ".join((value or "").split())
+            if len(name) > MAX_SERIES_LENGTH:
+                errors["series"] = [f"is too long (maximum is {MAX_SERIES_LENGTH} characters)"]
+            else:
+                fields["series"] = name or None
     if errors:
         raise ApiError(422, errors)
     return fields
@@ -215,7 +228,7 @@ ARTICLE_TEXT_FIELDS = ("title", "description", "body")
 
 
 def validate_article_create(body: Any) -> dict[str, Any]:
-    """`title`, `description`, `body`, `tagList` (gönderilmezse boş), `draft` ve gönderildiyse `publishAt`.
+    """`title`, `description`, `body`, `tagList` (gönderilmezse boş), `draft` ve gönderildiyse `publishAt` ile `series`.
 
     `draft` gönderilmezse `False`; zamanlanan makale her zaman taslaktır. Hatalı alan varsa 422 üretir.
     """

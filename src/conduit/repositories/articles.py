@@ -157,6 +157,35 @@ def find_next(session: Session, current: Article, excluded_ids: set[int], viewer
     return found or session.scalars(query).one_or_none()
 
 
+def find_series(session: Session, author_id: int, series_key: str) -> list[tuple[str, str]]:
+    """Serinin yayımlanmış makalelerinin `(slug, title)` değerleri, eskiden yeniye.
+
+    Zamanı gelen taslakları yayımlamaz; makaleyi `get_by_slug` ile okuduktan sonra çağrılır.
+    """
+    query = (
+        select(Article.slug, Article.title)
+        .where(
+            Article.author_id == author_id,
+            Article.series_key == series_key,
+            Article.draft.is_(False),
+            Article.deleted_at.is_(None),
+        )
+        .order_by(Article.created_at, Article.id)
+    )
+    return [(slug, title) for slug, title in session.execute(query)]
+
+
+def find_series_names(session: Session, author_id: int) -> list[tuple[str, str]]:
+    """Taslaklar dahil yazarın serideki makalelerinin `(series_key, series)` değerleri, yeniden eskiye."""
+    publish_due(session)
+    query = (
+        select(Article.series_key, Article.series)
+        .where(Article.author_id == author_id, Article.series_key.is_not(None), Article.deleted_at.is_(None))
+        .order_by(Article.created_at.desc(), Article.id.desc())
+    )
+    return [(key, name) for key, name in session.execute(query)]
+
+
 def _page(
     session: Session,
     conditions: list[ColumnElement[bool]],

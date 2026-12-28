@@ -28,6 +28,7 @@ def _article_summary(
         "title": article.title,
         "description": article.description,
         "tagList": article.tag_list,
+        "series": article.series,
         "draft": article.draft,
         "commentsClosed": article.comments_closed,
         "publishAt": None if article.publish_at is None else timestamp(article.publish_at),
@@ -117,6 +118,16 @@ def list_read_later(
     user = users.authenticate(session, authorization)
     found, total = articles.read_later(session, user, limit, offset)
     return _article_list_response(session, found, total, user)
+
+
+# Yalnızca isteği yapanın seri adları; sayfalanmaz.
+@router.get("/user/series")
+def list_series_names(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, list[str]]:
+    user = users.authenticate(session, authorization)
+    return {"series": articles.series_names(session, user)}
 
 
 def _deleted_article(article: Article) -> dict[str, Any]:
@@ -235,6 +246,16 @@ def read_next_article(
         return {"article": None}
     # Liste öğesi biçiminde, `body` olmadan.
     return {"article": _article_list_response(session, [found], 1, viewer)["articles"][0]}
+
+
+# Oturum istemez.
+@router.get("/articles/{slug}/series")
+def read_series(slug: str, session: Annotated[Session, Depends(get_session)]) -> dict[str, dict[str, Any] | None]:
+    found = articles.series_of(session, slug)
+    if found is None:
+        return {"series": None}
+    name, parts = found
+    return {"series": {"name": name, "articles": [{"slug": part, "title": title} for part, title in parts]}}
 
 
 @router.get("/articles/{slug}/reads")

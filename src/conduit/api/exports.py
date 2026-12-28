@@ -24,6 +24,7 @@ def _article(article: Article) -> dict[str, Any]:
         "description": article.description,
         "body": article.body,
         "tagList": article.tag_list,
+        "series": article.series,
         "draft": article.draft,
         "publishAt": _optional_timestamp(article.publish_at),
         "commentsClosed": article.comments_closed,

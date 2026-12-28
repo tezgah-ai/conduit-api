@@ -12,6 +12,7 @@ from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.user import User
 from conduit.repositories import articles, pins
+from conduit.services.series import series_key
 from conduit.services.validation import validate_article_create, validate_article_update, validate_pagination, validate_search
 
 # `GET /api/articles/feed` ve `GET /api/articles/drafts` adresleriyle çakışan değerler.
@@ -43,6 +44,10 @@ def _unique_slug(session: Session, title: str, article_id: int | None = None) ->
     return slug
 
 
+def _key_of(series: str | None) -> str | None:
+    return None if series is None else series_key(series)
+
+
 def create(session: Session, author: User, body: Any) -> Article:
     fields = validate_article_create(body)
     # Süresi dolan silinmiş makalenin `slug`'ı serbesttir.
@@ -58,6 +63,8 @@ def create(session: Session, author: User, body: Any) -> Article:
             draft=fields["draft"],
             publish_at=fields.get("publishAt"),
             author=author,
+            series=fields.get("series"),
+            series_key=_key_of(fields.get("series")),
         )
         try:
             articles.add(session, article)
@@ -104,6 +111,25 @@ def get_next(session: Session, slug: str, previous: str | None, viewer: User | N
         if previous_id is not None:
             excluded.add(previous_id)
     return articles.find_next(session, current, excluded, None if viewer is None else viewer.id)
+
+
+def series_of(session: Session, slug: str) -> tuple[str, list[tuple[str, str]]] | None:
+    """`slug` makalesinin seri adı ve serinin yayımlanmış yazılarının `(slug, title)` değerleri, eskiden yeniye.
+
+    Serisiz makalede `None`; `slug` yayımlanmış değilse 404.
+    """
+    article = get_published(session, slug)
+    if article.series_key is None:
+        return None
+    return article.series, articles.find_series(session, article.author_id, article.series_key)
+
+
+def series_names(session: Session, author: User) -> list[str]:
+    """`author`ın seri adları; her seri bir kez, en yeni yazısındaki yazımıyla, en yeni yazısı olan önce."""
+    names: dict[str, str] = {}
+    for key, name in articles.find_series_names(session, author.id):
+        names.setdefault(key, name)
+    return list(names.values())
 
 
 def search(
@@ -218,6 +244,8 @@ def update(session: Session, article: Article, body: Any) -> Article:
             fields["tag_list"] = fields.pop("tagList")
         if "publishAt" in fields:
             fields["publish_at"] = fields.pop("publishAt")
+        if "series" in fields:
+            fields["series_key"] = _key_of(fields["series"])
         publishing = article.draft and fields.get("draft") is False
         slug = None
         if "title" in fields and _slugify(fields["title"]) != _slugify(article.title):

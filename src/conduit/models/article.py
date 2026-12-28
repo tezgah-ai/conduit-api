@@ -31,6 +31,8 @@ class Article(Base):
     __table_args__ = (
         Index("ix_articles_publish_at", "publish_at", postgresql_where=text("publish_at IS NOT NULL")),
         Index("ix_articles_deleted_at", "deleted_at", postgresql_where=text("deleted_at IS NOT NULL")),
+        # Seri, yazarın aynı anahtarlı makaleleridir.
+        Index("ix_articles_author_id_series_key", "author_id", "series_key"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -47,6 +49,9 @@ class Article(Base):
     # Yorumlara kapalı makaleye yeni yorum eklenemez.
     comments_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # Seri adı ve karşılaştırma anahtarı (`services.series.series_key`); serisiz makalede ikisi de boştur.
+    series: Mapped[str | None] = mapped_column(Text)
+    series_key: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     # Silinme zamanı; silinmemiş makalede boştur. Silinmiş makale silinen yazılar dışında hiçbir yerde görünmez.
