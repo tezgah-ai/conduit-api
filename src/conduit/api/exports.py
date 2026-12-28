@@ -82,12 +82,8 @@ def export_response(export: Export) -> dict[str, Any]:
         "exportedAt": timestamp(datetime.now(UTC)),
         "user": {"username": export.username, "email": export.email, "bio": export.bio, "image": export.image},
         "hideCovers": export.hide_covers,
-<<<<<<< HEAD
         "notificationPreferences": export.notification_preferences,
-        "articles": [_article(article) for article in export.articles],
-=======
         "articles": [_article(article, export.versions.get(article.id, [])) for article in export.articles],
->>>>>>> origin/main
         "comments": [_comment(*row) for row in export.comments],
         "likedComments": [_liked_comment(*row) for row in export.liked_comments],
         "favorites": [_reference(*row) for row in export.favorites],
