@@ -5,10 +5,11 @@ from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
 from conduit.models.article import Article
+from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
 from conduit.models.user import User
-from conduit.repositories import articles, exports
+from conduit.repositories import article_versions, articles, exports
 
 
 @dataclass
@@ -21,6 +22,8 @@ class Export:
     image: str | None
     hide_covers: bool
     articles: list[Article]
+    # Makale `id`si başına eski sürümler, en yeni önce; sürümü olmayan makale yoktur.
+    versions: dict[int, list[ArticleVersion]]
     comments: list[Row[tuple[Comment, str, str]]]
     liked_comments: list[Row[tuple[int, str, str]]]
     favorites: list[Row[tuple[str, str]]]
@@ -40,6 +43,9 @@ def collect(session: Session, user: User) -> Export:
     # Zamanı gelen taslaklar öteki makale okumalarındaki gibi yayımlanmış görünür.
     articles.publish_due(session)
     user_id = user.id
+    versions: dict[int, list[ArticleVersion]] = {}
+    for version in article_versions.find_by_author(session, user_id):
+        versions.setdefault(version.article_id, []).append(version)
     return Export(
         username=user.username,
         email=user.email,
@@ -47,6 +53,7 @@ def collect(session: Session, user: User) -> Export:
         image=user.image,
         hide_covers=user.hide_covers,
         articles=exports.articles(session, user_id),
+        versions=versions,
         comments=exports.comments(session, user_id),
         liked_comments=exports.liked_comments(session, user_id),
         favorites=exports.favorites(session, user_id),
