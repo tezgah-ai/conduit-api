@@ -28,11 +28,8 @@ FIELDS = {
     "pinnedArticle",
     "hideCovers",
     "likedComments",
-<<<<<<< HEAD
-    "notificationPreferences",
-=======
     "followedTags",
->>>>>>> origin/main
+    "notificationPreferences",
 }
 LISTS = (
     "articles",
