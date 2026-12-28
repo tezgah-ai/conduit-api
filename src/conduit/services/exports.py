@@ -29,6 +29,7 @@ class Export:
     read_articles: list[Row[tuple[str, str]]]
     read_later_articles: list[Row[tuple[str, str]]]
     pinned_article: Row[tuple[str, str]] | None
+    reading_progress: list[Row[tuple[str, str, int]]]
 
 
 def collect(session: Session, user: User) -> Export:
@@ -51,4 +52,5 @@ def collect(session: Session, user: User) -> Export:
         read_articles=exports.read_articles(session, user_id),
         read_later_articles=exports.read_later_articles(session, user_id),
         pinned_article=exports.pinned_article(session, user_id),
+        reading_progress=exports.reading_progress(session, user_id),
     )

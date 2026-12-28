@@ -15,6 +15,7 @@ from conduit.models.notification import Notification
 from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
+from conduit.models.reading_progress import ReadingProgress
 from conduit.models.user import User
 
 
@@ -65,6 +66,17 @@ def read_later_articles(session: Session, user_id: int) -> list[Row[tuple[str, s
         # Taslaklar okuma listesindeki gibi dışarıda kalır.
         .where(ReadLater.user_id == user_id, Article.draft.is_(False))
         .order_by(ReadLater.created_at.desc(), Article.id.desc())
+    )
+    return list(session.execute(query))
+
+
+def reading_progress(session: Session, user_id: int) -> list[Row[tuple[str, str, int]]]:
+    """İlerlemesi olan makalelerin `(slug, title, progress)` değerleri."""
+    query = (
+        select(Article.slug, Article.title, ReadingProgress.progress)
+        .join(ReadingProgress, ReadingProgress.article_id == Article.id)
+        .where(ReadingProgress.user_id == user_id)
+        .order_by(Article.created_at, Article.id)
     )
     return list(session.execute(query))
 

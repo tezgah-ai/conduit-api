@@ -8,7 +8,7 @@ from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import Article
 from conduit.models.user import User
-from conduit.services import articles, favorites, follows, read_later, reads, users
+from conduit.services import articles, favorites, follows, read_later, reading_progress, reads, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -20,6 +20,7 @@ def _article_summary(
     favorites_count: int = 0,
     pinned: bool = False,
     saved: bool = False,
+    progress: int = 0,
 ) -> dict[str, Any]:
     """Makalenin `body` dışındaki alanları (listedeki biçim)."""
     return {
@@ -36,6 +37,7 @@ def _article_summary(
         "favoritesCount": favorites_count,
         "pinned": pinned,
         "readLater": saved,
+        "readingProgress": progress,
         "author": author_profile(article.author, following),
     }
 
@@ -49,6 +51,7 @@ def _article_response(session: Session, article: Article, viewer: User | None) -
         favorites_count=favorites.counts(session, [article.id]).get(article.id, 0),
         pinned=article.id in articles.pinned_ids(session, [article.id]),
         saved=article.id in read_later.saved_ids(session, viewer, [article.id]),
+        progress=reading_progress.progress_by_article(session, viewer, [article.id]).get(article.id, 0),
     )
     return {"article": {**summary, "body": article.body}}
 
@@ -118,13 +121,14 @@ def list_read_later(
 
 def _article_list_response(session: Session, found: list[Article], total: int, viewer: User | None) -> dict[str, Any]:
     """Makale listesi cevabı; `viewer` isteği yapan kullanıcıdır, oturum yoksa `None`."""
-    # Takip, favori sayısı, favori durumu, sabitlenme ve okuma listesi: her biri bütün liste için tek sorgu.
+    # Takip, favori sayısı, favori durumu, sabitlenme, okuma listesi ve ilerleme: her biri bütün liste için tek sorgu.
     followed = follows.following_ids(session, viewer, (article.author_id for article in found))
     ids = [article.id for article in found]
     counts = favorites.counts(session, ids)
     marked = favorites.favorited_ids(session, viewer, ids)
     pinned = articles.pinned_ids(session, ids)
     saved = read_later.saved_ids(session, viewer, ids)
+    progress = reading_progress.progress_by_article(session, viewer, ids)
     summaries = [
         _article_summary(
             article,
@@ -133,6 +137,7 @@ def _article_list_response(session: Session, found: list[Article], total: int, v
             favorites_count=counts.get(article.id, 0),
             pinned=article.id in pinned,
             saved=article.id in saved,
+            progress=progress.get(article.id, 0),
         )
         for article in found
     ]
@@ -201,6 +206,19 @@ def count_reads(
     article = articles.get_published(session, slug)
     articles.require_author(user, article)
     return {"readCount": reads.count(session, article)}
+
+
+@router.put("/articles/{slug}/progress", status_code=status.HTTP_204_NO_CONTENT)
+def record_progress(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> Response:
+    # Sıra: kimlik, yayımlanmış makale, `progress`.
+    user = users.authenticate(session, authorization)
+    reading_progress.record(session, user, articles.get_published(session, slug), body)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/articles/{slug}")
