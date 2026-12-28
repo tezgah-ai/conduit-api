@@ -1,9 +1,9 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select, tuple_, update
+from sqlalchemy import ColumnElement, ScalarSelect, case, delete, func, null, or_, select, tuple_, update
 from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload, selectinload
 
-from conduit.models.article import Article, ArticleSlug
+from conduit.models.article import KEPT_FOR, Article, ArticleSlug
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
 from conduit.models.pin import Pin
@@ -12,15 +12,27 @@ from conduit.models.user import User
 from conduit.repositories import notifications
 
 
+def purge_expired(session: Session) -> None:
+    """Saklama süresi dolan silinmiş makaleleri kalıcı olarak siler; silinen varsa commit eder.
+
+    Bağlı kayıtları ve `slug`'ları veritabanı siler (`ON DELETE CASCADE`).
+    """
+    query = delete(Article).where(Article.deleted_at <= datetime.now(UTC) - KEPT_FOR)
+    if session.scalars(query.returning(Article.id)).all():
+        session.commit()
+
+
 def publish_due(session: Session) -> None:
     """Yayın zamanı gelen taslakları yayımlar; `created_at` ve `updated_at` yayın zamanı olur.
 
     Yalnızca bu çağrının yayımladığı makaleler takipçilere bildirilir; yayımlanan varsa commit eder.
     Arka plan işi yoktur: makaleleri ya da bildirimleri okuyan ve takibi değiştiren işlemlerden önce çağrılır.
+    Saklama süresi dolan silinmiş makaleler de burada kalıcı olarak silinir. Silinmiş taslak yayımlanmaz.
     """
+    purge_expired(session)
     query = (
         update(Article)
-        .where(Article.draft.is_(True), Article.publish_at <= datetime.now(UTC))
+        .where(Article.draft.is_(True), Article.publish_at <= datetime.now(UTC), Article.deleted_at.is_(None))
         # Sağ taraftaki `publish_at` satırın güncellemeden önceki değeridir.
         .values(draft=False, created_at=Article.publish_at, updated_at=Article.publish_at, publish_at=None)
     )
@@ -31,9 +43,9 @@ def publish_due(session: Session) -> None:
 
 
 def get_by_slug(session: Session, slug: str) -> Article | None:
-    """Güncel ya da eski `slug`'ı bu olan makale."""
+    """Güncel ya da eski `slug`'ı bu olan silinmemiş makale."""
     publish_due(session)
-    query = select(Article).join(Article.slugs).where(ArticleSlug.slug == slug)
+    query = select(Article).join(Article.slugs).where(ArticleSlug.slug == slug, Article.deleted_at.is_(None))
     return session.scalars(query).one_or_none()
 
 
@@ -49,7 +61,7 @@ def lock(session: Session, article_id: int) -> Article | None:
     """Makaleyi transaction sonuna kadar kilitler ve güncel haliyle yeniden okur; silinmişse `None`."""
     query = (
         select(Article)
-        .where(Article.id == article_id)
+        .where(Article.id == article_id, Article.deleted_at.is_(None))
         .options(selectinload(Article.slugs))
         .with_for_update()
         .execution_options(populate_existing=True)
@@ -126,7 +138,7 @@ def find_next(session: Session, current: Article, excluded_ids: set[int], viewer
     Ortak etiketli ve `current`dan eski adayların en yenisi, yoksa bütün adayların en yenisi.
     `excluded_ids` makaleleri ve `viewer_id` kullanıcısının makaleleri aday değildir.
     """
-    conditions = [Article.draft.is_(False), Article.id.not_in(excluded_ids)]
+    conditions = [Article.draft.is_(False), Article.deleted_at.is_(None), Article.id.not_in(excluded_ids)]
     if viewer_id is not None:
         conditions.append(Article.author_id != viewer_id)
     older_with_tag = [
@@ -155,7 +167,8 @@ def _page(
     pinned_first: bool = False,
 ) -> tuple[list[Article], int]:
     publish_due(session)
-    total =session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
+    conditions = [*conditions, Article.deleted_at.is_(None)]
+    total = session.scalars(select(func.count()).select_from(Article).where(*conditions)).one()
     order = [newest_by.desc(), Article.id.desc()]
     if by_favorites:
         # Favorisi olmayan makalede sayım 0 döner.
@@ -182,7 +195,8 @@ def tags_by_usage(session: Session) -> dict[str, int]:
     """
     publish_due(session)
     # Makalenin dizisinde etiket tekrar etmez; satır sayısı makale sayısıdır.
-    used = select(func.unnest(Article.tag_list).label("tag")).where(Article.draft.is_(False)).subquery()
+    visible = [Article.draft.is_(False), Article.deleted_at.is_(None)]
+    used = select(func.unnest(Article.tag_list).label("tag")).where(*visible).subquery()
     query = select(used.c.tag, func.count()).group_by(used.c.tag).order_by(func.count().desc(), used.c.tag)
     return {tag: count for tag, count in session.execute(query)}
 
@@ -212,6 +226,61 @@ def save(session: Session) -> None:
     session.commit()
 
 
-def delete(session: Session, article: Article) -> None:
-    session.delete(article)
+def mark_deleted(session: Session, article_id: int) -> bool:
+    """Makaleyi silinmiş yapar; satır ve bağlı kayıtlar kalır. Makale zaten silinmişse `False`."""
+    query = (
+        update(Article)
+        .where(Article.id == article_id, Article.deleted_at.is_(None))
+        .values(deleted_at=datetime.now(UTC))
+    )
+    marked = session.execute(query.returning(Article.id)).first() is not None
     session.commit()
+    return marked
+
+
+def find_deleted(session: Session, author_id: int) -> list[Article]:
+    """`author_id` kullanıcısının silinmiş makaleleri, son silinen önce."""
+    publish_due(session)
+    query = (
+        select(Article)
+        .where(Article.author_id == author_id, Article.deleted_at.is_not(None))
+        .order_by(Article.deleted_at.desc(), Article.id.desc())
+    )
+    return list(session.scalars(query))
+
+
+def _own_deleted(author_id: int, slug: str) -> list[ColumnElement[bool]]:
+    """`slug`'ı bu olan, `author_id` kullanıcısının silinmiş makalesinin koşulları."""
+    with_slug = select(ArticleSlug.article_id).where(ArticleSlug.slug == slug)
+    return [Article.id.in_(with_slug), Article.author_id == author_id, Article.deleted_at.is_not(None)]
+
+
+def restore(session: Session, author_id: int, slug: str) -> Article | None:
+    """Silinmiş makaleyi geri getirir; yazarın böyle bir silinmiş makalesi yoksa `None`.
+
+    Yayın zamanı silinmişken geçen taslağın zamanlaması silinir. Tek ifadedir: aynı anda gelen geri getirme
+    ve kalıcı silmeden yalnızca biri satırı bulur.
+    """
+    publish_due(session)
+    due = Article.publish_at <= datetime.now(UTC)
+    query = (
+        update(Article)
+        .where(*_own_deleted(author_id, slug))
+        .values(deleted_at=None, publish_at=case((due, null()), else_=Article.publish_at))
+    )
+    article_id = session.scalars(query.returning(Article.id)).one_or_none()
+    if article_id is None:
+        return None
+    session.commit()
+    # Makale bu arada (hesap silmeyle) gitmiş olabilir. Yazar aynı ifadede okunur; araya giren bir silme
+    # makaleyi yazarsız bırakamaz.
+    return session.get(Article, article_id, options=[joinedload(Article.author)], populate_existing=True)
+
+
+def purge(session: Session, author_id: int, slug: str) -> bool:
+    """Silinmiş makaleyi kalıcı olarak siler; yazarın böyle bir silinmiş makalesi yoksa `False`."""
+    publish_due(session)
+    query = delete(Article).where(*_own_deleted(author_id, slug))
+    purged = session.execute(query.returning(Article.id)).first() is not None
+    session.commit()
+    return purged

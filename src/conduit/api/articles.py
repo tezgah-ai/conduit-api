@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from conduit.api.formats import author_profile, timestamp
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
-from conduit.models.article import Article
+from conduit.models.article import KEPT_FOR, Article
 from conduit.models.user import User
 from conduit.services import articles, favorites, follows, read_later, reading_progress, reads, users
 
@@ -117,6 +117,48 @@ def list_read_later(
     user = users.authenticate(session, authorization)
     found, total = articles.read_later(session, user, limit, offset)
     return _article_list_response(session, found, total, user)
+
+
+def _deleted_article(article: Article) -> dict[str, Any]:
+    return {
+        "slug": article.slug,
+        "title": article.title,
+        "draft": article.draft,
+        "deletedAt": timestamp(article.deleted_at),
+        "purgeAt": timestamp(article.deleted_at + KEPT_FOR),
+    }
+
+
+# Sayfalanmaz: silinen yazıların hepsi döner.
+@router.get("/user/deleted-articles")
+def list_deleted_articles(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    user = users.authenticate(session, authorization)
+    found = articles.deleted(session, user)
+    return {"articles": [_deleted_article(article) for article in found], "articlesCount": len(found)}
+
+
+@router.post("/user/deleted-articles/{slug}/restore")
+def restore_article(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    return _article_response(session, articles.restore(session, user, slug), user)
+
+
+@router.delete("/user/deleted-articles/{slug}", status_code=status.HTTP_204_NO_CONTENT)
+def purge_article(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> Response:
+    user = users.authenticate(session, authorization)
+    articles.purge(session, user, slug)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _article_list_response(session: Session, found: list[Article], total: int, viewer: User | None) -> dict[str, Any]:

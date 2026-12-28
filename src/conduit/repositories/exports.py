@@ -1,4 +1,4 @@
-"""Bir kullanıcının dışa aktarılan kayıtları.
+"""Bir kullanıcının dışa aktarılan kayıtları. Silinmiş makaleler ve onlara bağlı kayıtlar dahil değildir.
 
 Her liste, bağlı makaleyi ve kullanıcıyı da getiren tek sorgudur: sorgu sayısı kayıt sayısıyla artmaz ve okuma
 sırasında silinen bir kayıt sonradan yeniden aranmaz.
@@ -17,11 +17,16 @@ from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
 from conduit.models.reading_progress import ReadingProgress
 from conduit.models.user import User
+from conduit.repositories.notifications import of_visible_article
 
 
 def articles(session: Session, user_id: int) -> list[Article]:
     """Taslaklar dahil kullanıcının makaleleri, eskiden yeniye."""
-    query = select(Article).where(Article.author_id == user_id).order_by(Article.created_at, Article.id)
+    query = (
+        select(Article)
+        .where(Article.author_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Article.created_at, Article.id)
+    )
     return list(session.scalars(query))
 
 
@@ -30,7 +35,7 @@ def comments(session: Session, user_id: int) -> list[Row[tuple[Comment, str, str
     query = (
         select(Comment, Article.slug, Article.title)
         .join(Comment.article)
-        .where(Comment.author_id == user_id)
+        .where(Comment.author_id == user_id, Article.deleted_at.is_(None))
         .order_by(Comment.created_at, Comment.id)
     )
     return list(session.execute(query))
@@ -41,7 +46,7 @@ def favorites(session: Session, user_id: int) -> list[Row[tuple[str, str]]]:
     query = (
         select(Article.slug, Article.title)
         .join(Favorite, Favorite.article_id == Article.id)
-        .where(Favorite.user_id == user_id)
+        .where(Favorite.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Article.created_at, Article.id)
     )
     return list(session.execute(query))
@@ -52,7 +57,7 @@ def read_articles(session: Session, user_id: int) -> list[Row[tuple[str, str]]]:
     query = (
         select(Article.slug, Article.title)
         .join(ArticleRead, ArticleRead.article_id == Article.id)
-        .where(ArticleRead.user_id == user_id)
+        .where(ArticleRead.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(ArticleRead.id)
     )
     return list(session.execute(query))
@@ -64,7 +69,7 @@ def read_later_articles(session: Session, user_id: int) -> list[Row[tuple[str, s
         select(Article.slug, Article.title)
         .join(ReadLater, ReadLater.article_id == Article.id)
         # Taslaklar okuma listesindeki gibi dışarıda kalır.
-        .where(ReadLater.user_id == user_id, Article.draft.is_(False))
+        .where(ReadLater.user_id == user_id, Article.draft.is_(False), Article.deleted_at.is_(None))
         .order_by(ReadLater.created_at.desc(), Article.id.desc())
     )
     return list(session.execute(query))
@@ -75,7 +80,7 @@ def reading_progress(session: Session, user_id: int) -> list[Row[tuple[str, str,
     query = (
         select(Article.slug, Article.title, ReadingProgress.progress)
         .join(ReadingProgress, ReadingProgress.article_id == Article.id)
-        .where(ReadingProgress.user_id == user_id)
+        .where(ReadingProgress.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Article.created_at, Article.id)
     )
     return list(session.execute(query))
@@ -83,7 +88,11 @@ def reading_progress(session: Session, user_id: int) -> list[Row[tuple[str, str,
 
 def pinned_article(session: Session, user_id: int) -> Row[tuple[str, str]] | None:
     """Sabit makalenin `(slug, title)` değerleri; sabit makale yoksa `None`."""
-    query = select(Article.slug, Article.title).join(Pin, Pin.article_id == Article.id).where(Pin.user_id == user_id)
+    query = (
+        select(Article.slug, Article.title)
+        .join(Pin, Pin.article_id == Article.id)
+        .where(Pin.user_id == user_id, Article.deleted_at.is_(None))
+    )
     return session.execute(query).one_or_none()
 
 
@@ -126,7 +135,7 @@ def notifications(session: Session, user_id: int) -> list[Row[tuple[Notification
         select(Notification, User.username, Article.slug, Article.title)
         .join(Notification.actor)
         .outerjoin(Notification.article)
-        .where(Notification.recipient_id == user_id)
+        .where(Notification.recipient_id == user_id, of_visible_article())
         .order_by(Notification.created_at, Notification.id)
     )
     return list(session.execute(query))
