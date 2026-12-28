@@ -64,6 +64,7 @@ def export_response(export: Export) -> dict[str, Any]:
     return {
         "exportedAt": timestamp(datetime.now(UTC)),
         "user": {"username": export.username, "email": export.email, "bio": export.bio, "image": export.image},
+        "hideCovers": export.hide_covers,
         "articles": [_article(article) for article in export.articles],
         "comments": [_comment(*row) for row in export.comments],
         "favorites": [_reference(*row) for row in export.favorites],

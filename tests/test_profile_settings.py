@@ -195,6 +195,7 @@ def test_put_user_changes_sent_fields_and_returns_user(client, record_property):
         "email": "jake@jake.jake",
         "bio": "I like to skateboard",
         "image": "https://example.com/jake.png",
+        "hideCovers": False,
     }
     assert user == expected
     assert _profile(client, {"Authorization": f"Token {token}"}) == expected

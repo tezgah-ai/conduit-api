@@ -134,14 +134,14 @@ def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool =
     return values
 
 
-def validate_user_update(body: Any) -> dict[str, str | None]:
+def validate_user_update(body: Any) -> dict[str, str | bool | None]:
     """Yalnızca gönderilen alanları döner; hatalı alan varsa 422 üretir.
 
-    `bio` ve `image` için boş string ve `null` değeri `None` olur.
+    `bio` ve `image` için boş string ve `null` değeri `None` olur. `hideCovers`, `hide_covers` adıyla döner.
     """
     user = _object(body, "user")
 
-    fields: dict[str, str | None] = {}
+    fields: dict[str, str | bool | None] = {}
     errors: dict[str, list[str]] = {}
     for field in ("email", "username", "password"):
         if field not in user:
@@ -162,6 +162,12 @@ def validate_user_update(body: Any) -> dict[str, str | None]:
             errors[field] = [INVALID]
         else:
             fields[field] = value
+    if "hideCovers" in user:
+        value = user["hideCovers"]
+        if isinstance(value, bool):
+            fields["hide_covers"] = value
+        else:
+            errors["hideCovers"] = [INVALID]
     if errors:
         raise ApiError(422, errors)
     return fields
