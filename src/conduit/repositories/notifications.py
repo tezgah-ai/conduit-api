@@ -1,10 +1,11 @@
-from sqlalchemy import ColumnElement, delete, false, func, literal, select, update
+from sqlalchemy import ColumnElement, delete, false, func, literal, select, union, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from conduit.models.article import Article
 from conduit.models.follow import Follow
 from conduit.models.notification import Notification
+from conduit.models.series_follow import SeriesFollow
 from conduit.models.user import User
 
 
@@ -24,17 +25,29 @@ def add(
 
 
 def add_for_followers(session: Session, article_ids: list[int]) -> None:
-    """Her makale için yazarının takipçilerine `article` bildirimi yazar; tek sorgu.
+    """Her makale için yazarının ve serisinin takipçilerine `article` bildirimi yazar; tek sorgu.
 
-    `created_at` makaleninkidir (yayın anı). Alıcılar transaction sonuna kadar silinemez: hesabı aynı anda
-    silinen takipçi beklenir ve atlanır. Commit etmez: yayımlamayla aynı transaction'dadır.
+    İkisini de takip eden tek bildirim alır. `created_at` makaleninkidir (yayın anı). Alıcılar transaction
+    sonuna kadar silinemez: hesabı aynı anda silinen takipçi beklenir ve atlanır. Commit etmez: yayımlamayla
+    aynı transaction'dadır.
     """
+    published = Article.id.in_(article_ids)
+    of_author = select(Article.id.label("article_id"), Follow.follower_id).join(
+        Follow, Follow.followed_id == Article.author_id
+    )
+    of_series = select(Article.id.label("article_id"), SeriesFollow.follower_id).join(
+        SeriesFollow,
+        (SeriesFollow.author_id == Article.author_id) & (SeriesFollow.series_key == Article.series_key),
+    )
+    # `union` her makalede alıcıyı bir kez tutar.
+    recipients = union(of_author.where(published), of_series.where(published)).subquery()
     rows = (
-        select(Follow.follower_id, Article.author_id, literal("article"), Article.id, Article.created_at, false())
-        .select_from(Article)
-        .join(Follow, Follow.followed_id == Article.author_id)
-        .join(User, User.id == Follow.follower_id)
-        .where(Article.id.in_(article_ids))
+        select(
+            recipients.c.follower_id, Article.author_id, literal("article"), Article.id, Article.created_at, false()
+        )
+        .select_from(recipients)
+        .join(Article, Article.id == recipients.c.article_id)
+        .join(User, User.id == recipients.c.follower_id)
         .with_for_update(read=True, key_share=True, of=User)
     )
     columns = ["recipient_id", "actor_id", "type", "article_id", "created_at", "read"]

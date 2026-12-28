@@ -133,7 +133,7 @@ def series_names(session: Session, author: User) -> list[str]:
     return list(names.values())
 
 
-def stats(session: Session, author: User) -> list[Row[tuple[str, str, int, int, int]]]:
+def stats(session: Session, author: User) -> list[Row[tuple[str, str, int, int, int, int | None]]]:
     """`author`ın yayımlanmış yazılarının sayıları; sıra `repositories.articles.find_stats` sırasıdır."""
     return articles.find_stats(session, author.id)
 
