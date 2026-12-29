@@ -24,6 +24,12 @@ MAX_COMMENT_LENGTH = 5000
 MAX_NOTE_LENGTH = 5000
 # Yazım önerisi metinlerinin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_SUGGESTION_LENGTH = 1000
+# Saklanan cümlenin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
+MAX_HIGHLIGHT_LENGTH = 1000
+# Saklanan cümlenin `occurrence` değerinin en büyüğü.
+MAX_OCCURRENCE = 1_000_000
+# PostgreSQL `integer` birincil anahtarın en büyük değeri.
+MAX_ID = 2**31 - 1
 
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
@@ -178,6 +184,34 @@ def validate_note_body(body: Any) -> str:
     if error:
         raise ApiError(422, {"body": [error]})
     return value
+
+
+def validate_highlight(body: Any) -> tuple[str, int]:
+    """Gövdedeki `highlight.text` (gönderildiği gibi) ve `highlight.occurrence`; hatalıysa 422 üretir."""
+    highlight = _object(body, "highlight")
+    text, occurrence = highlight.get("text"), highlight.get("occurrence")
+    if isinstance(text, str) and not text.strip():
+        error = BLANK
+    else:
+        error = _required_error("text", text)
+    if error is None and len(text) > MAX_HIGHLIGHT_LENGTH:
+        error = f"is too long (maximum is {MAX_HIGHLIGHT_LENGTH} characters)"
+    if error:
+        raise ApiError(422, {"text": [error]})
+    if occurrence is None:
+        error = BLANK
+    # `bool`, `int`in alt sınıfıdır; `true` sayı sayılmaz.
+    elif type(occurrence) is not int or not 0 <= occurrence <= MAX_OCCURRENCE:
+        error = INVALID
+    if error:
+        raise ApiError(422, {"occurrence": [error]})
+    return text, occurrence
+
+
+def parse_id(value: str) -> int | None:
+    """Adresteki kayıt numarası; rakamlardan oluşmuyorsa ya da hiçbir kaydın olamayacağı kadar büyükse `None`."""
+    number = _non_negative_integer(value)
+    return None if number is None or number > MAX_ID else number
 
 
 def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool = True) -> dict[str, str]:
