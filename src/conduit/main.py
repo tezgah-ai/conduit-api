@@ -7,11 +7,8 @@ from conduit.api import (
     notifications,
     password_resets,
     profiles,
-<<<<<<< HEAD
-    reading_lists,
-=======
     rss,
->>>>>>> origin/main
+    reading_lists,
     share_links,
     tags,
     test_mails,
