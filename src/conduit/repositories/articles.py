@@ -99,11 +99,13 @@ def find(
     pinned_first: bool,
     limit: int,
     offset: int,
+    since: datetime | None = None,
 ) -> tuple[list[Article], int]:
     """Süzgece uyan yayımlanmış makalelerin istenen dilimi ve süzgece uyan toplam sayı.
 
     Sıra en yeniden eskiyedir; `by_favorites` ise önce favori sayısı çok olan gelir.
     `pinned_first` ise sabit makale bu sıranın önüne geçer.
+    `since` verilirse yalnızca `created_at` değeri o andan eski olmayanlar listelenir ve sayılır.
     """
     conditions = [Article.draft.is_(False)]
     if tag is not None:
@@ -114,6 +116,8 @@ def find(
         by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
         conditions.append(Article.id.in_(by_user))
     conditions.extend(_contains_word(word) for word in words)
+    if since is not None:
+        conditions.append(Article.created_at >= since)
     return _page(session, conditions, limit, offset, by_favorites=by_favorites, pinned_first=pinned_first)
 
 
