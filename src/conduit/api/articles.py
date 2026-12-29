@@ -14,6 +14,7 @@ from conduit.services import (
     articles,
     favorites,
     follows,
+    list_share_links,
     read_later,
     reading_lists,
     reading_progress,
@@ -150,6 +151,25 @@ def list_reading_list_articles(
     user = users.authenticate(session, authorization)
     found, page, total = reading_lists.find_articles(session, user, list_id, limit, offset)
     return {"list": list_summary(found), **_article_list_response(session, page, total, user)}
+
+
+# Oturum istemez; `Authorization` header'ı okunmaz. Makaleler oturumsuz makale listesi biçimindedir.
+@router.get("/shared-lists/{token}")
+def read_shared_list(
+    token: str,
+    response: Response,
+    session: Annotated[Session, Depends(get_session)],
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    found, page, total = list_share_links.find_shared(session, token, limit, offset)
+    # İptal edilebilen link: cevap dizine eklenmez ve saklanmaz.
+    response.headers["X-Robots-Tag"] = "noindex"
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "list": {"name": found.name, "owner": {"username": found.username, "image": found.image}},
+        **_article_list_response(session, page, total, None),
+    }
 
 
 # Yalnızca isteği yapanın seri adları; sayfalanmaz.
