@@ -18,13 +18,10 @@ PROFANITY = "contains profanity"
 MAX_LENGTHS = {"username": 100, "email": 254}
 # Yorum metninin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
 MAX_COMMENT_LENGTH = 5000
-<<<<<<< HEAD
-# Yazım önerisi metinlerinin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
-MAX_SUGGESTION_LENGTH = 1000
-=======
 # Kişisel not metninin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
 MAX_NOTE_LENGTH = 5000
->>>>>>> origin/main
+# Yazım önerisi metinlerinin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_SUGGESTION_LENGTH = 1000
 
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.

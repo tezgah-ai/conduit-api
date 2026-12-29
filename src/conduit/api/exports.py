@@ -122,9 +122,6 @@ def export_response(export: Export) -> dict[str, Any]:
         "pinnedArticle": None if pinned is None else _reference(*pinned),
         "readingProgress": [_progress(*row) for row in export.reading_progress],
         "lists": [_reading_list(*row) for row in export.lists],
-<<<<<<< HEAD
-        "typoSuggestions": [_typo_suggestion(*row) for row in export.typo_suggestions],
-=======
         "articleNotes": [_article_note(*row) for row in export.article_notes],
->>>>>>> origin/main
+        "typoSuggestions": [_typo_suggestion(*row) for row in export.typo_suggestions],
     }
