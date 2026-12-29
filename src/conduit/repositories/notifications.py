@@ -1,6 +1,6 @@
 from sqlalchemy import ColumnElement, delete, false, func, literal, select, union, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from conduit.models.article import Article
 from conduit.models.follow import Follow
@@ -16,10 +16,16 @@ def add(
     kind: str,
     article_id: int | None = None,
     comment_id: int | None = None,
+    suggestion_id: int | None = None,
 ) -> None:
     """Aynı takip ya da favorinin kaydı varsa bir şey değişmez. Commit etmez: eylemle aynı transaction'dadır."""
     query = insert(Notification).values(
-        recipient_id=recipient_id, actor_id=actor_id, type=kind, article_id=article_id, comment_id=comment_id
+        recipient_id=recipient_id,
+        actor_id=actor_id,
+        type=kind,
+        article_id=article_id,
+        comment_id=comment_id,
+        suggestion_id=suggestion_id,
     )
     session.execute(query.on_conflict_do_nothing())
 
@@ -87,7 +93,12 @@ def find_by_recipient(session: Session, recipient_id: int, limit: int, offset: i
     query = (
         select(Notification)
         .where(Notification.recipient_id == recipient_id, of_visible_article())
-        .options(selectinload(Notification.actor), selectinload(Notification.article))
+        # Öneri aynı sorguda okunur: arada silinen öneri cevap bildirimini metinsiz bırakmaz.
+        .options(
+            selectinload(Notification.actor),
+            selectinload(Notification.article),
+            joinedload(Notification.suggestion),
+        )
         .order_by(Notification.created_at.desc(), Notification.id.desc())
         .limit(limit)
         .offset(offset)

@@ -12,6 +12,7 @@ from conduit.api import (
     share_links,
     tags,
     test_mails,
+    typo_suggestions,
     users,
     version,
 )
@@ -30,6 +31,7 @@ app.include_router(share_links.router, prefix=API_PREFIX)
 app.include_router(tags.router, prefix=API_PREFIX)
 app.include_router(rss.router, prefix=API_PREFIX)
 app.include_router(comments.router, prefix=API_PREFIX)
+app.include_router(typo_suggestions.router, prefix=API_PREFIX)
 app.include_router(profiles.router, prefix=API_PREFIX)
 app.include_router(notifications.router, prefix=API_PREFIX)
 app.include_router(password_resets.router, prefix=API_PREFIX)

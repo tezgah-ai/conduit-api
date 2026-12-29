@@ -7,6 +7,7 @@ from email_validator import EmailNotValidError, validate_email
 
 from conduit.core.errors import ApiError
 from conduit.models.comment_report import REPORT_REASONS
+from conduit.models.typo_suggestion import ANSWERS
 from conduit.models.user import NOTIFICATION_TYPES
 from conduit.services.profanity import contains_profanity
 
@@ -17,6 +18,8 @@ PROFANITY = "contains profanity"
 MAX_LENGTHS = {"username": 100, "email": 254}
 # Yorum metninin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
 MAX_COMMENT_LENGTH = 5000
+# Yazım önerisi metinlerinin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_SUGGESTION_LENGTH = 1000
 
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
@@ -328,6 +331,40 @@ def validate_comment_report(body: Any) -> str:
     else:
         return value
     raise ApiError(422, {"reason": [error]})
+
+
+def validate_typo_suggestion(body: Any) -> tuple[str, str]:
+    """`suggestion.original` ve `suggestion.correction`ın kenar boşluğu atılmış halleri; hatalıysa 422 üretir."""
+    suggestion = _object(body, "suggestion")
+    values: list[str] = []
+    errors: dict[str, list[str]] = {}
+    for field in ("original", "correction"):
+        value = suggestion.get(field)
+        value = value.strip() if isinstance(value, str) else value
+        error = _required_error(field, value)
+        if error is None and len(value) > MAX_SUGGESTION_LENGTH:
+            error = f"is too long (maximum is {MAX_SUGGESTION_LENGTH} characters)"
+        if error:
+            errors[field] = [error]
+        else:
+            values.append(value)
+    if not errors and values[0] == values[1]:
+        errors["correction"] = ["is the same as original"]
+    if errors:
+        raise ApiError(422, errors)
+    return values[0], values[1]
+
+
+def validate_typo_answer(body: Any) -> str:
+    """Gövdedeki `suggestion.status`; eksik, boş ya da geçerli cevaplardan biri değilse 422 üretir."""
+    value = _object(body, "suggestion").get("status")
+    if value is None or value == "":
+        error = BLANK
+    elif not isinstance(value, str) or value not in ANSWERS:
+        error = INVALID
+    else:
+        return value
+    raise ApiError(422, {"status": [error]})
 
 
 def validate_article_update(body: Any, published: bool = False) -> dict[str, Any]:

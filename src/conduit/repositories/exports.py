@@ -21,6 +21,7 @@ from conduit.models.reading_list import ReadingList, ReadingListItem
 from conduit.models.reading_progress import ReadingProgress
 from conduit.models.tag_follow import TagFollow
 from conduit.models.tag_mute import TagMute
+from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
 from conduit.repositories.notifications import of_visible_article
 
@@ -69,6 +70,17 @@ def comment_reports(session: Session, user_id: int) -> list[Row[tuple[int, str, 
         .join(CommentReport, CommentReport.comment_id == Comment.id)
         .where(CommentReport.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Comment.created_at, Comment.id)
+    )
+    return list(session.execute(query))
+
+
+def typo_suggestions(session: Session, user_id: int) -> list[Row[tuple[TypoSuggestion, str, str]]]:
+    """Gönderilen yazım önerileri ve makalelerinin `slug`, `title` değerleri, eskiden yeniye."""
+    query = (
+        select(TypoSuggestion, Article.slug, Article.title)
+        .join(Article, Article.id == TypoSuggestion.article_id)
+        .where(TypoSuggestion.sender_id == user_id, Article.deleted_at.is_(None))
+        .order_by(TypoSuggestion.created_at, TypoSuggestion.id)
     )
     return list(session.execute(query))
 

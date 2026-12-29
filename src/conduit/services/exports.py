@@ -9,6 +9,7 @@ from conduit.models.article import Article
 from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
+from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
 from conduit.repositories import article_versions, articles, exports, users
 
@@ -42,6 +43,7 @@ class Export:
     reading_progress: list[Row[tuple[str, str, int]]]
     # Listenin adı ve yazılarının `(slug, title)` değerleri.
     lists: list[tuple[str, list[tuple[str, str]]]]
+    typo_suggestions: list[Row[tuple[TypoSuggestion, str, str]]]
 
 
 def collect(session: Session, user: User) -> Export:
@@ -79,6 +81,7 @@ def collect(session: Session, user: User) -> Export:
         pinned_article=exports.pinned_article(session, user_id),
         reading_progress=exports.reading_progress(session, user_id),
         lists=exports.reading_lists(session, user_id),
+        typo_suggestions=exports.typo_suggestions(session, user_id),
     )
     # Bütün okumalardan sonra: hesap silme tek transaction'dır, hesap hâlâ varsa okumalar eksiksizdir.
     if not users.exists(session, user_id):
