@@ -83,6 +83,8 @@ def list_articles(
     sort: str | None = None,
     # Yalnızca `week`, `month`, `year` değerleri süzer; diğer değerler yok sayılır.
     period: str | None = None,
+    # Yalnızca `author` ile birlikte geçerli bir yıl süzer; diğer değerler yok sayılır.
+    year: str | None = None,
     # Metin olarak alınır: hatalı değer `{"errors": ...}` biçiminde 422 döner.
     limit: str | None = None,
     offset: str | None = None,
@@ -93,7 +95,7 @@ def list_articles(
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)
     found, total = articles.search(
-        session, tag, author, favorited, sort, limit, offset, q, pinned_first, viewer, hide_muted, period
+        session, tag, author, favorited, sort, limit, offset, q, pinned_first, viewer, hide_muted, period, year
     )
     return _article_list_response(session, found, total, viewer)
 

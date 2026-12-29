@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy import ColumnElement, Row, ScalarSelect, any_, case, delete, func, null, or_, select, tuple_, update
 from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload, selectinload
@@ -17,6 +17,9 @@ from conduit.models.tag_follow import TagFollow
 from conduit.models.tag_mute import TagMute
 from conduit.models.user import User
 from conduit.repositories import notifications
+
+# Yazı yılı Türkiye saatine göredir: yaz saati uygulanmaz, fark sabit UTC+3'tür.
+TURKEY_OFFSET = timedelta(hours=3)
 
 
 def purge_expired(session: Session) -> None:
@@ -108,12 +111,14 @@ def find(
     offset: int,
     since: datetime | None = None,
     hide_muted_of: int | None = None,
+    year: int | None = None,
 ) -> tuple[list[Article], int]:
     """Süzgece uyan yayımlanmış makalelerin istenen dilimi ve süzgece uyan toplam sayı.
 
     Sıra en yeniden eskiyedir; `by_favorites` ise önce favori sayısı çok olan gelir.
     `pinned_first` ise sabit makale bu sıranın önüne geçer.
     `since` verilirse yalnızca `created_at` değeri o andan eski olmayanlar listelenir ve sayılır.
+    `year` verilirse yalnızca `created_at` değeri Türkiye saatine göre o yılda olanlar listelenir ve sayılır.
     `hide_muted_of` verilirse o kullanıcının susturduğu etiketleri taşıyan makaleler çıkar; kendi makaleleri kalır.
     """
     conditions = [Article.draft.is_(False)]
@@ -127,6 +132,10 @@ def find(
     conditions.extend(_contains_word(word) for word in words)
     if since is not None:
         conditions.append(Article.created_at >= since)
+    if year is not None:
+        turkey = timezone(TURKEY_OFFSET)
+        conditions.append(Article.created_at >= datetime(year, 1, 1, tzinfo=turkey))
+        conditions.append(Article.created_at < datetime(year + 1, 1, 1, tzinfo=turkey))
     if hide_muted_of is not None:
         conditions.append(or_(Article.author_id == hide_muted_of, ~_has_muted_tag(hide_muted_of)))
     return _page(session, conditions, limit, offset, by_favorites=by_favorites, pinned_first=pinned_first)
@@ -310,6 +319,16 @@ def tags_by_usage(session: Session) -> dict[str, int]:
     used = select(func.unnest(Article.tag_list).label("tag")).where(*visible).subquery()
     query = select(used.c.tag, func.count()).group_by(used.c.tag).order_by(func.count().desc(), used.c.tag)
     return {tag: count for tag, count in session.execute(query)}
+
+
+def count_by_year(session: Session, author_id: int) -> list[tuple[int, int]]:
+    """Yazarın yayımlanmış makalelerinin `(yıl, sayı)` değerleri, en yeni yıl önce; yıl Türkiye saatine göredir."""
+    publish_due(session)
+    year = func.extract("year", func.timezone(TURKEY_OFFSET, Article.created_at))
+    visible = [Article.author_id == author_id, Article.draft.is_(False), Article.deleted_at.is_(None)]
+    written = select(year.label("year")).where(*visible).subquery()
+    query = select(written.c.year, func.count()).group_by(written.c.year).order_by(written.c.year.desc())
+    return [(int(value), count) for value, count in session.execute(query)]
 
 
 def add(session: Session, article: Article) -> None:
