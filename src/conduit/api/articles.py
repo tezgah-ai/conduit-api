@@ -80,6 +80,8 @@ def list_articles(
     q: str | None = None,
     # Yalnızca `favorites` değeri sırayı değiştirir; diğer değerler yok sayılır.
     sort: str | None = None,
+    # Yalnızca `week`, `month`, `year` değerleri süzer; diğer değerler yok sayılır.
+    period: str | None = None,
     # Metin olarak alınır: hatalı değer `{"errors": ...}` biçiminde 422 döner.
     limit: str | None = None,
     offset: str | None = None,
@@ -87,7 +89,7 @@ def list_articles(
     pinned_first: Annotated[str | None, Query(alias="pinnedFirst")] = None,
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)
-    found, total = articles.search(session, tag, author, favorited, sort, limit, offset, q, pinned_first)
+    found, total = articles.search(session, tag, author, favorited, sort, limit, offset, q, pinned_first, period)
     return _article_list_response(session, found, total, viewer)
 
 
