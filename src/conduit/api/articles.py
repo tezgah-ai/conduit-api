@@ -142,6 +142,29 @@ def list_read_later(
     return _article_list_response(session, found, total, user)
 
 
+# Yalnızca isteği yapanın notları.
+@router.get("/user/notes")
+def list_notes(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    q: str | None = None,
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    # Kimlik kontrolü parametre doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    found, total = article_notes.find_own(session, user, q, limit, offset)
+    notes = [
+        {
+            "body": row.body,
+            "updatedAt": timestamp(row.updated_at),
+            "article": {"slug": row.slug, "title": row.title, "author": {"username": row.username}},
+        }
+        for row in found
+    ]
+    return {"notes": notes, "notesCount": total}
+
+
 @router.get("/user/lists/{list_id}/articles")
 def list_reading_list_articles(
     list_id: str,
