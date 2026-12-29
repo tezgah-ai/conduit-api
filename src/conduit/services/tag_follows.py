@@ -2,14 +2,17 @@
 from sqlalchemy.orm import Session
 
 from conduit.models.user import User
-from conduit.repositories import tag_follows
+from conduit.repositories import tag_follows, tag_mutes, users
 from conduit.services.validation import validate_tag
 
 
 def follow(session: Session, follower: User, tag: str) -> None:
-    """Tekrarlanabilir."""
+    """Tekrarlanabilir; etiketin susturması aynı transaction'da kaldırılır."""
     validate_tag(tag)
+    # Aynı kullanıcının takip ve susturma istekleri sıraya girer; ikisi birlikte kalmaz.
+    users.lock(session, follower.id)
     tag_follows.add(session, follower.id, tag)
+    tag_mutes.remove(session, follower.id, tag)
     tag_follows.save(session)
 
 

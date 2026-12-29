@@ -6,7 +6,7 @@ from starlette.convertors import StringConvertor, register_url_convertor
 
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
-from conduit.services import articles, tag_follows, users
+from conduit.services import articles, tag_follows, tag_mutes, users
 
 
 class _TagConvertor(StringConvertor):
@@ -35,6 +35,14 @@ def list_followed_tags(
     return {"tags": tag_follows.followed(session, user)}
 
 
+@router.get("/tags/muted")
+def list_muted_tags(
+    session: Annotated[Session, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
+) -> dict[str, list[str]]:
+    user = users.authenticate(session, authorization)
+    return {"tags": tag_mutes.muted(session, user)}
+
+
 def _follow_response(tag: str, following: bool) -> dict[str, dict[str, Any]]:
     return {"tag": {"name": tag, "following": following}}
 
@@ -60,3 +68,30 @@ def unfollow_tag(
     user = users.authenticate(session, authorization)
     tag_follows.unfollow(session, user, tag)
     return _follow_response(tag, False)
+
+
+def _mute_response(tag: str, muted: bool) -> dict[str, dict[str, Any]]:
+    return {"tag": {"name": tag, "muted": muted}}
+
+
+@router.post("/tags/{tag:tag}/mute")
+def mute_tag(
+    tag: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    # Kimlik kontrolü etiket doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    tag_mutes.mute(session, user, tag)
+    return _mute_response(tag, True)
+
+
+@router.delete("/tags/{tag:tag}/mute")
+def unmute_tag(
+    tag: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    tag_mutes.unmute(session, user, tag)
+    return _mute_response(tag, False)
