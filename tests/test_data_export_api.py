@@ -33,11 +33,8 @@ FIELDS = {
     "notificationPreferences",
     "lists",
     "commentReports",
-<<<<<<< HEAD
-    "typoSuggestions",
-=======
     "articleNotes",
->>>>>>> origin/main
+    "typoSuggestions",
 }
 LISTS = (
     "lists",
