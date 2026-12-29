@@ -105,13 +105,21 @@ def find(
     pinned_first: bool,
     limit: int,
     offset: int,
+<<<<<<< HEAD
     hide_muted_of: int | None = None,
+=======
+    since: datetime | None = None,
+>>>>>>> origin/main
 ) -> tuple[list[Article], int]:
     """Süzgece uyan yayımlanmış makalelerin istenen dilimi ve süzgece uyan toplam sayı.
 
     Sıra en yeniden eskiyedir; `by_favorites` ise önce favori sayısı çok olan gelir.
     `pinned_first` ise sabit makale bu sıranın önüne geçer.
+<<<<<<< HEAD
     `hide_muted_of` verilirse o kullanıcının susturduğu etiketleri taşıyan makaleler çıkar; kendi makaleleri kalır.
+=======
+    `since` verilirse yalnızca `created_at` değeri o andan eski olmayanlar listelenir ve sayılır.
+>>>>>>> origin/main
     """
     conditions = [Article.draft.is_(False)]
     if tag is not None:
@@ -122,8 +130,13 @@ def find(
         by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
         conditions.append(Article.id.in_(by_user))
     conditions.extend(_contains_word(word) for word in words)
+<<<<<<< HEAD
     if hide_muted_of is not None:
         conditions.append(or_(Article.author_id == hide_muted_of, ~_has_muted_tag(hide_muted_of)))
+=======
+    if since is not None:
+        conditions.append(Article.created_at >= since)
+>>>>>>> origin/main
     return _page(session, conditions, limit, offset, by_favorites=by_favorites, pinned_first=pinned_first)
 
 

@@ -2,7 +2,7 @@ import re
 import secrets
 import unicodedata
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Row
@@ -26,6 +26,8 @@ FALLBACK_SLUG = "article"
 VERSIONED_FIELDS = ("title", "description", "body", "tag_list")
 # `article_versions.id` kolonunun (PostgreSQL integer) alabileceği en büyük değer.
 MAX_VERSION_ID = 2**31 - 1
+# `period` parametresinin tanınan değerleri ve kapsadıkları gün sayısı.
+PERIOD_DAYS = {"week": 7, "month": 30, "year": 365}
 
 
 def _slugify(title: str) -> str:
@@ -163,14 +165,22 @@ def search(
     offset: str | None,
     q: str | None = None,
     pinned_first: str | None = None,
+<<<<<<< HEAD
     viewer: User | None = None,
     hide_muted: str | None = None,
+=======
+    period: str | None = None,
+>>>>>>> origin/main
 ) -> tuple[list[Article], int]:
     """Listenin istenen sayfası ve süzgece uyan toplam makale sayısı.
 
     `q` boşluklardan kelimelere ayrılır; her kelime makalede aranır.
     `pinned_first` yalnızca `true` olup `author` da verildiğinde yazarın sabit makalesini öne alır.
+<<<<<<< HEAD
     `hide_muted` yalnızca `true` olup `viewer` varken onun susturduğu etiketleri uygular.
+=======
+    `period` `week`, `month` ya da `year` ise yalnızca son 7, 30 ya da 365 günün makaleleri listelenir.
+>>>>>>> origin/main
     """
     page_limit, page_offset = validate_pagination(limit, offset)
     text = validate_search(q)
@@ -180,10 +190,16 @@ def search(
     words = [] if text is None else text.split()
     by_favorites = sort == "favorites"
     on_top = author is not None and pinned_first == "true"
+<<<<<<< HEAD
     hide_muted_of = viewer.id if viewer is not None and hide_muted == "true" else None
     return articles.find(
         session, tag, author, favorited, words, by_favorites, on_top, page_limit, page_offset, hide_muted_of
     )
+=======
+    days = PERIOD_DAYS.get(period)
+    since = None if days is None else datetime.now(UTC) - timedelta(days=days)
+    return articles.find(session, tag, author, favorited, words, by_favorites, on_top, page_limit, page_offset, since)
+>>>>>>> origin/main
 
 
 def feed(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:
