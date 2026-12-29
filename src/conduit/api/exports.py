@@ -126,9 +126,6 @@ def export_response(export: Export) -> dict[str, Any]:
         "pinnedArticle": None if pinned is None else _reference(*pinned),
         "readingProgress": [_progress(*row) for row in export.reading_progress],
         "lists": [_reading_list(*row) for row in export.lists],
-<<<<<<< HEAD
-        "pollVotes": [_poll_vote(*row) for row in export.poll_votes],
-=======
         "articleNotes": [_article_note(*row) for row in export.article_notes],
->>>>>>> origin/main
+        "pollVotes": [_poll_vote(*row) for row in export.poll_votes],
     }
