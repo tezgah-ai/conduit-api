@@ -116,6 +116,11 @@ def get_published(session: Session, slug: str) -> Article:
     return get(session, slug)
 
 
+def for_sitemap(session: Session, limit: int) -> list[Row[tuple[str, datetime]]]:
+    """Site haritasına giren makalelerin `(slug, updated_at)` satırları, yeni yayımlanan önce."""
+    return articles.find_for_sitemap(session, limit)
+
+
 def get_next(session: Session, slug: str, previous: str | None, viewer: User | None) -> Article | None:
     """`slug` makalesinden sonra okunacak makale; aday yoksa `None`. `slug` yayımlanmış değilse 404.
 

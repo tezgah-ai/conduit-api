@@ -203,6 +203,18 @@ def find_next(session: Session, current: Article, excluded_ids: set[int], viewer
     return found or session.scalars(query).one_or_none()
 
 
+def find_for_sitemap(session: Session, limit: int) -> list[Row[tuple[str, datetime]]]:
+    """Yayımlanmış, silinmemiş makalelerin `(slug, updated_at)` satırları, yeni yayımlanan önce; en çok `limit` satır."""
+    publish_due(session)
+    query = (
+        select(Article.slug, Article.updated_at)
+        .where(Article.draft.is_(False), Article.deleted_at.is_(None))
+        .order_by(Article.created_at.desc(), Article.id.desc())
+        .limit(limit)
+    )
+    return list(session.execute(query))
+
+
 def find_series(session: Session, author_id: int, series_key: str) -> list[tuple[str, str]]:
     """Serinin yayımlanmış makalelerinin `(slug, title)` değerleri, eskiden yeniye.
 
