@@ -3,7 +3,7 @@
 Her liste, bağlı makaleyi ve kullanıcıyı da getiren tek sorgudur: sorgu sayısı kayıt sayısıyla artmaz ve okuma
 sırasında silinen bir kayıt sonradan yeniden aranmaz.
 """
-from sqlalchemy import Row, select
+from sqlalchemy import Row, and_, select
 from sqlalchemy.orm import Session
 
 from conduit.models.article import Article
@@ -17,6 +17,7 @@ from conduit.models.notification import Notification
 from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
+from conduit.models.reading_list import ReadingList, ReadingListItem
 from conduit.models.reading_progress import ReadingProgress
 from conduit.models.tag_follow import TagFollow
 from conduit.models.user import User
@@ -103,6 +104,25 @@ def read_later_articles(session: Session, user_id: int) -> list[Row[tuple[str, s
         .order_by(ReadLater.created_at.desc(), Article.id.desc())
     )
     return list(session.execute(query))
+
+
+def reading_lists(session: Session, user_id: int) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Listelerin adı ve yazılarının `(slug, title)` değerleri; ilk açılan liste ve son eklenen yazı önce."""
+    visible = and_(Article.id == ReadingListItem.article_id, Article.draft.is_(False), Article.deleted_at.is_(None))
+    query = (
+        select(ReadingList.id, ReadingList.name, Article.slug, Article.title)
+        # Outer join: boş liste de döner; görünmeyen yazının satırında `slug` boştur.
+        .outerjoin(ReadingListItem, ReadingListItem.list_id == ReadingList.id)
+        .outerjoin(Article, visible)
+        .where(ReadingList.user_id == user_id)
+        .order_by(ReadingList.created_at, ReadingList.id, ReadingListItem.created_at.desc(), Article.id.desc())
+    )
+    found: dict[int, tuple[str, list[tuple[str, str]]]] = {}
+    for list_id, name, slug, title in session.execute(query):
+        _, items = found.setdefault(list_id, (name, []))
+        if slug is not None:
+            items.append((slug, title))
+    return list(found.values())
 
 
 def reading_progress(session: Session, user_id: int) -> list[Row[tuple[str, str, int]]]:
