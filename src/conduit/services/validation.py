@@ -17,6 +17,8 @@ PROFANITY = "contains profanity"
 MAX_LENGTHS = {"username": 100, "email": 254}
 # Yorum metninin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
 MAX_COMMENT_LENGTH = 5000
+# Kişisel not metninin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
+MAX_NOTE_LENGTH = 5000
 
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
@@ -153,6 +155,20 @@ def validate_list_name(body: Any) -> str:
     if error:
         raise ApiError(422, {"name": [error]})
     return name
+
+
+def validate_note_body(body: Any) -> str:
+    """Gövdedeki `note.body`, gönderildiği gibi; eksik, boş, hatalı ya da çok uzunsa 422 üretir."""
+    value = _object(body, "note").get("body")
+    if isinstance(value, str) and not value.strip():
+        error = BLANK
+    else:
+        error = _required_error("body", value)
+    if error is None and len(value) > MAX_NOTE_LENGTH:
+        error = f"is too long (maximum is {MAX_NOTE_LENGTH} characters)"
+    if error:
+        raise ApiError(422, {"body": [error]})
+    return value
 
 
 def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool = True) -> dict[str, str]:

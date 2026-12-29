@@ -33,7 +33,11 @@ FIELDS = {
     "notificationPreferences",
     "lists",
     "commentReports",
+<<<<<<< HEAD
     "pollVotes",
+=======
+    "articleNotes",
+>>>>>>> origin/main
 }
 LISTS = (
     "pollVotes",
