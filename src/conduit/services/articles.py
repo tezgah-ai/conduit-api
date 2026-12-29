@@ -28,6 +28,17 @@ VERSIONED_FIELDS = ("title", "description", "body", "tag_list")
 MAX_VERSION_ID = 2**31 - 1
 # `period` parametresinin tanınan değerleri ve kapsadıkları gün sayısı.
 PERIOD_DAYS = {"week": 7, "month": 30, "year": 365}
+# `year` parametresinin kabul edilen biçimi (dört ASCII rakam) ve aralığı.
+YEAR_PATTERN = re.compile(r"[0-9]{4}")
+YEARS = range(1900, 3000)
+
+
+def _parse_year(value: str | None) -> int | None:
+    """`year` parametresinin süzülecek yılı; geçersiz değer yok sayılır (`None`)."""
+    if value is None or YEAR_PATTERN.fullmatch(value) is None:
+        return None
+    year = int(value)
+    return year if year in YEARS else None
 
 
 def _slugify(title: str) -> str:
@@ -168,6 +179,7 @@ def search(
     viewer: User | None = None,
     hide_muted: str | None = None,
     period: str | None = None,
+    year: str | None = None,
 ) -> tuple[list[Article], int]:
     """Listenin istenen sayfası ve süzgece uyan toplam makale sayısı.
 
@@ -175,6 +187,7 @@ def search(
     `pinned_first` yalnızca `true` olup `author` da verildiğinde yazarın sabit makalesini öne alır.
     `hide_muted` yalnızca `true` olup `viewer` varken onun susturduğu etiketleri uygular.
     `period` `week`, `month` ya da `year` ise yalnızca son 7, 30 ya da 365 günün makaleleri listelenir.
+    `year` yalnızca `author` da verildiğinde ve geçerliyse o yılın makalelerini listeler.
     """
     page_limit, page_offset = validate_pagination(limit, offset)
     text = validate_search(q)
@@ -187,9 +200,26 @@ def search(
     hide_muted_of = viewer.id if viewer is not None and hide_muted == "true" else None
     days = PERIOD_DAYS.get(period)
     since = None if days is None else datetime.now(UTC) - timedelta(days=days)
+    in_year = None if author is None else _parse_year(year)
     return articles.find(
-        session, tag, author, favorited, words, by_favorites, on_top, page_limit, page_offset, since, hide_muted_of
+        session,
+        tag,
+        author,
+        favorited,
+        words,
+        by_favorites,
+        on_top,
+        page_limit,
+        page_offset,
+        since,
+        hide_muted_of,
+        in_year,
     )
+
+
+def years(session: Session, author: User) -> list[tuple[int, int]]:
+    """`author`ın yayımlanmış makalesi olan yıllar ve her yılın makale sayısı, en yeni yıl önce."""
+    return articles.count_by_year(session, author.id)
 
 
 def feed(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:
