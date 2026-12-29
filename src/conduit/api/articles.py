@@ -4,12 +4,23 @@ from fastapi import APIRouter, Body, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
 
 from conduit.api.formats import author_profile, timestamp
+from conduit.api.reading_lists import list_summary
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import KEPT_FOR, Article
 from conduit.models.article_version import ArticleVersion
 from conduit.models.user import User
-from conduit.services import articles, favorites, follows, read_later, reading_progress, reads, series_follows, users
+from conduit.services import (
+    articles,
+    favorites,
+    follows,
+    read_later,
+    reading_lists,
+    reading_progress,
+    reads,
+    series_follows,
+    users,
+)
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -119,6 +130,20 @@ def list_read_later(
     user = users.authenticate(session, authorization)
     found, total = articles.read_later(session, user, limit, offset)
     return _article_list_response(session, found, total, user)
+
+
+@router.get("/user/lists/{list_id}/articles")
+def list_reading_list_articles(
+    list_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    # Sıra: kimlik, liste sahipliği, parametreler.
+    user = users.authenticate(session, authorization)
+    found, page, total = reading_lists.find_articles(session, user, list_id, limit, offset)
+    return {"list": list_summary(found), **_article_list_response(session, page, total, user)}
 
 
 # Yalnızca isteği yapanın seri adları; sayfalanmaz.
