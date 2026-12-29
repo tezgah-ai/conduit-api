@@ -17,6 +17,8 @@ PROFANITY = "contains profanity"
 MAX_LENGTHS = {"username": 100, "email": 254}
 # Yorum metninin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
 MAX_COMMENT_LENGTH = 5000
+# Kişisel not metninin en fazla karakter (code point) sayısı; kenar boşluğu atılmadan sayılır.
+MAX_NOTE_LENGTH = 5000
 
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
@@ -31,6 +33,12 @@ MAX_SERIES_LENGTH = 100
 MAX_LIST_NAME_LENGTH = 50
 # Takip edilebilen etiketin en fazla karakter sayısı.
 MAX_FOLLOWED_TAG_LENGTH = 100
+# Anket sorusunun ve seçeneğinin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_QUESTION_LENGTH = 200
+MAX_OPTION_LENGTH = 100
+# Anketteki en az ve en fazla seçenek sayısı.
+MIN_OPTIONS = 2
+MAX_OPTIONS = 5
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
 MAX_BIGINT = 2**63 - 1
 # ISO 8601 tarih-saat; saat dilimi (`Z` ya da `±HH:mm`) zorunludur.
@@ -147,6 +155,20 @@ def validate_list_name(body: Any) -> str:
     if error:
         raise ApiError(422, {"name": [error]})
     return name
+
+
+def validate_note_body(body: Any) -> str:
+    """Gövdedeki `note.body`, gönderildiği gibi; eksik, boş, hatalı ya da çok uzunsa 422 üretir."""
+    value = _object(body, "note").get("body")
+    if isinstance(value, str) and not value.strip():
+        error = BLANK
+    else:
+        error = _required_error("body", value)
+    if error is None and len(value) > MAX_NOTE_LENGTH:
+        error = f"is too long (maximum is {MAX_NOTE_LENGTH} characters)"
+    if error:
+        raise ApiError(422, {"body": [error]})
+    return value
 
 
 def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool = True) -> dict[str, str]:
@@ -335,3 +357,59 @@ def validate_article_update(body: Any, published: bool = False) -> dict[str, Any
     article = _object(body, "article")
     sent = tuple(field for field in ARTICLE_TEXT_FIELDS if field in article)
     return _article_fields(article, sent, published)
+
+
+def _poll_text_error(value: Any, max_length: int) -> str | None:
+    """Anket sorusu ya da seçeneğindeki hata; `value` kenar boşluğu atılmış değerdir."""
+    error = _required_error("poll", value)
+    if error is None and len(value) > max_length:
+        return f"is too long (maximum is {max_length} characters)"
+    return error
+
+
+def _poll_options_error(options: Any) -> str | None:
+    """Seçenek listesindeki ilk hata; `options` içindeki string'lerin kenar boşluğu atılmıştır."""
+    if options is None:
+        return BLANK
+    if not isinstance(options, list):
+        return INVALID
+    if not MIN_OPTIONS <= len(options) <= MAX_OPTIONS:
+        return f"must have {MIN_OPTIONS} to {MAX_OPTIONS} items"
+    for option in options:
+        error = _poll_text_error(option, MAX_OPTION_LENGTH)
+        if error:
+            return error
+    if len({option.casefold() for option in options}) < len(options):
+        return "has duplicates"
+    return None
+
+
+def validate_poll(body: Any) -> tuple[str, list[str]]:
+    """Gövdedeki `poll.question` ve `poll.options`, kenar boşluğu atılmış olarak; hatalıysa 422 üretir."""
+    poll = _object(body, "poll")
+    question, options = poll.get("question"), poll.get("options")
+    if isinstance(question, str):
+        question = question.strip()
+    if isinstance(options, list):
+        options = [option.strip() if isinstance(option, str) else option for option in options]
+    found = {
+        "question": _poll_text_error(question, MAX_QUESTION_LENGTH),
+        "options": _poll_options_error(options),
+    }
+    errors = {field: [error] for field, error in found.items() if error}
+    if errors:
+        raise ApiError(422, errors)
+    return question, options
+
+
+def validate_poll_vote(body: Any, option_ids: set[int]) -> int:
+    """Gövdedeki `vote.optionId`; eksikse ya da `option_ids` içinde bir tam sayı değilse 422 üretir."""
+    value = _object(body, "vote").get("optionId")
+    if value is None:
+        error = BLANK
+    # `bool`, `int`in alt sınıfıdır; `true` sayı sayılmaz.
+    elif type(value) is not int or value not in option_ids:
+        error = INVALID
+    else:
+        return value
+    raise ApiError(422, {"optionId": [error]})

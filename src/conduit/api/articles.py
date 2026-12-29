@@ -11,6 +11,7 @@ from conduit.models.article import KEPT_FOR, Article
 from conduit.models.article_version import ArticleVersion
 from conduit.models.user import User
 from conduit.services import (
+    article_notes,
     articles,
     favorites,
     follows,
@@ -392,6 +393,44 @@ def record_progress(
     # Sıra: kimlik, yayımlanmış makale, `progress`.
     user = users.authenticate(session, authorization)
     reading_progress.record(session, user, articles.get_published(session, slug), body)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _note_response(text: str | None) -> dict[str, dict[str, str] | None]:
+    return {"note": None if text is None else {"body": text}}
+
+
+# Not adreslerinde sıra: kimlik, yayımlanmış makale, metin. Not yalnızca sahibine döner.
+@router.get("/articles/{slug}/note")
+def get_note(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, str] | None]:
+    user = users.authenticate(session, authorization)
+    return _note_response(article_notes.get(session, user, articles.get_published(session, slug)))
+
+
+@router.put("/articles/{slug}/note")
+def save_note(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> dict[str, dict[str, str] | None]:
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    return _note_response(article_notes.save(session, user, article, body))
+
+
+@router.delete("/articles/{slug}/note", status_code=status.HTTP_204_NO_CONTENT)
+def delete_note(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> Response:
+    user = users.authenticate(session, authorization)
+    article_notes.delete(session, user, articles.get_published(session, slug))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

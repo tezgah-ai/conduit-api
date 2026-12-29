@@ -28,7 +28,18 @@ def _version(version: ArticleVersion) -> dict[str, Any]:
     }
 
 
-def _article(article: Article, versions: list[ArticleVersion]) -> dict[str, Any]:
+def _poll(poll: tuple[str, list[str]] | None) -> dict[str, Any] | None:
+    if poll is None:
+        return None
+    question, options = poll
+    return {"question": question, "options": options}
+
+
+def _poll_vote(question: str, option: str, slug: str, title: str) -> dict[str, Any]:
+    return {"question": question, "option": option, "article": _reference(slug, title)}
+
+
+def _article(article: Article, versions: list[ArticleVersion], poll: tuple[str, list[str]] | None) -> dict[str, Any]:
     return {
         "slug": article.slug,
         "title": article.title,
@@ -42,6 +53,7 @@ def _article(article: Article, versions: list[ArticleVersion]) -> dict[str, Any]
         "createdAt": timestamp(article.created_at),
         "updatedAt": timestamp(article.updated_at),
         "versions": [_version(version) for version in versions],
+        "poll": _poll(poll),
     }
 
 
@@ -80,6 +92,10 @@ def _progress(slug: str, title: str, progress: int) -> dict[str, Any]:
     return {**_reference(slug, title), "progress": progress}
 
 
+def _article_note(slug: str, title: str, body: str) -> dict[str, str]:
+    return {**_reference(slug, title), "body": body}
+
+
 def _reading_list(name: str, articles: list[tuple[str, str]]) -> dict[str, Any]:
     return {"name": name, "articles": [_reference(*row) for row in articles]}
 
@@ -91,7 +107,10 @@ def export_response(export: Export) -> dict[str, Any]:
         "user": {"username": export.username, "email": export.email, "bio": export.bio, "image": export.image},
         "hideCovers": export.hide_covers,
         "notificationPreferences": export.notification_preferences,
-        "articles": [_article(article, export.versions.get(article.id, [])) for article in export.articles],
+        "articles": [
+            _article(article, export.versions.get(article.id, []), export.polls.get(article.id))
+            for article in export.articles
+        ],
         "comments": [_comment(*row) for row in export.comments],
         "likedComments": [_liked_comment(*row) for row in export.liked_comments],
         "commentReports": [_comment_report(*row) for row in export.comment_reports],
@@ -107,4 +126,6 @@ def export_response(export: Export) -> dict[str, Any]:
         "pinnedArticle": None if pinned is None else _reference(*pinned),
         "readingProgress": [_progress(*row) for row in export.reading_progress],
         "lists": [_reading_list(*row) for row in export.lists],
+        "articleNotes": [_article_note(*row) for row in export.article_notes],
+        "pollVotes": [_poll_vote(*row) for row in export.poll_votes],
     }
