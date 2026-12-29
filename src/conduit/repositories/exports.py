@@ -7,6 +7,7 @@ from sqlalchemy import Row, and_, select
 from sqlalchemy.orm import Session
 
 from conduit.models.article import Article
+from conduit.models.article_note import ArticleNote
 from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.comment_like import CommentLike
@@ -133,6 +134,17 @@ def reading_progress(session: Session, user_id: int) -> list[Row[tuple[str, str,
         .join(ReadingProgress, ReadingProgress.article_id == Article.id)
         .where(ReadingProgress.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Article.created_at, Article.id)
+    )
+    return list(session.execute(query))
+
+
+def article_notes(session: Session, user_id: int) -> list[Row[tuple[str, str, str]]]:
+    """Notların makale `slug`, `title` ve not metni değerleri, `slug` sırasıyla."""
+    query = (
+        select(Article.slug, Article.title, ArticleNote.body)
+        .join(ArticleNote, ArticleNote.article_id == Article.id)
+        .where(ArticleNote.user_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Article.slug)
     )
     return list(session.execute(query))
 

@@ -80,6 +80,10 @@ def _progress(slug: str, title: str, progress: int) -> dict[str, Any]:
     return {**_reference(slug, title), "progress": progress}
 
 
+def _article_note(slug: str, title: str, body: str) -> dict[str, str]:
+    return {**_reference(slug, title), "body": body}
+
+
 def _reading_list(name: str, articles: list[tuple[str, str]]) -> dict[str, Any]:
     return {"name": name, "articles": [_reference(*row) for row in articles]}
 
@@ -107,4 +111,5 @@ def export_response(export: Export) -> dict[str, Any]:
         "pinnedArticle": None if pinned is None else _reference(*pinned),
         "readingProgress": [_progress(*row) for row in export.reading_progress],
         "lists": [_reading_list(*row) for row in export.lists],
+        "articleNotes": [_article_note(*row) for row in export.article_notes],
     }
