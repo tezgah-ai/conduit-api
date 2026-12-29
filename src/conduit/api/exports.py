@@ -138,9 +138,6 @@ def export_response(export: Export) -> dict[str, Any]:
         "readingProgress": [_progress(*row) for row in export.reading_progress],
         "lists": [_reading_list(*row) for row in export.lists],
         "articleNotes": [_article_note(*row) for row in export.article_notes],
-<<<<<<< HEAD
-        "typoSuggestions": [_typo_suggestion(*row) for row in export.typo_suggestions],
-=======
         "pollVotes": [_poll_vote(*row) for row in export.poll_votes],
->>>>>>> origin/main
+        "typoSuggestions": [_typo_suggestion(*row) for row in export.typo_suggestions],
     }
