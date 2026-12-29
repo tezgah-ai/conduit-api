@@ -28,10 +28,12 @@ class Export:
     versions: dict[int, list[ArticleVersion]]
     comments: list[Row[tuple[Comment, str, str]]]
     liked_comments: list[Row[tuple[int, str, str]]]
+    comment_reports: list[Row[tuple[int, str, str, str]]]
     favorites: list[Row[tuple[str, str]]]
     following: list[str]
     followers: list[str]
     followed_tags: list[str]
+    muted_tags: list[str]
     blocked_users: list[str]
     notifications: list[Row[tuple[Notification, str, str | None, str | None]]]
     read_articles: list[Row[tuple[str, str]]]
@@ -64,10 +66,12 @@ def collect(session: Session, user: User) -> Export:
         versions=versions,
         comments=exports.comments(session, user_id),
         liked_comments=exports.liked_comments(session, user_id),
+        comment_reports=exports.comment_reports(session, user_id),
         favorites=exports.favorites(session, user_id),
         following=exports.following(session, user_id),
         followers=exports.followers(session, user_id),
         followed_tags=exports.followed_tags(session, user_id),
+        muted_tags=exports.muted_tags(session, user_id),
         blocked_users=exports.blocked_users(session, user_id),
         notifications=exports.notifications(session, user_id),
         read_articles=exports.read_articles(session, user_id),

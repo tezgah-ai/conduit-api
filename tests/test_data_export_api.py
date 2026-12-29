@@ -29,8 +29,10 @@ FIELDS = {
     "hideCovers",
     "likedComments",
     "followedTags",
+    "mutedTags",
     "notificationPreferences",
     "lists",
+    "commentReports",
 }
 LISTS = (
     "lists",

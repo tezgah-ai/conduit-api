@@ -62,6 +62,10 @@ def _liked_comment(comment_id: int, slug: str, title: str) -> dict[str, Any]:
     return {"id": comment_id, "article": _reference(slug, title)}
 
 
+def _comment_report(comment_id: int, reason: str, slug: str, title: str) -> dict[str, Any]:
+    return {"commentId": comment_id, "reason": reason, "article": _reference(slug, title)}
+
+
 def _notification(notification: Notification, actor: str, slug: str | None, title: str | None) -> dict[str, Any]:
     return {
         "type": notification.type,
@@ -90,10 +94,12 @@ def export_response(export: Export) -> dict[str, Any]:
         "articles": [_article(article, export.versions.get(article.id, [])) for article in export.articles],
         "comments": [_comment(*row) for row in export.comments],
         "likedComments": [_liked_comment(*row) for row in export.liked_comments],
+        "commentReports": [_comment_report(*row) for row in export.comment_reports],
         "favorites": [_reference(*row) for row in export.favorites],
         "following": export.following,
         "followers": export.followers,
         "followedTags": export.followed_tags,
+        "mutedTags": export.muted_tags,
         "blockedUsers": export.blocked_users,
         "notifications": [_notification(*row) for row in export.notifications],
         "readArticles": [_reference(*row) for row in export.read_articles],

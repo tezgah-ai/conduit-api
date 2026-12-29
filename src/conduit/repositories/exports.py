@@ -10,6 +10,7 @@ from conduit.models.article import Article
 from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.comment_like import CommentLike
+from conduit.models.comment_report import CommentReport
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
 from conduit.models.notification import Notification
@@ -19,6 +20,7 @@ from conduit.models.read_later import ReadLater
 from conduit.models.reading_list import ReadingList, ReadingListItem
 from conduit.models.reading_progress import ReadingProgress
 from conduit.models.tag_follow import TagFollow
+from conduit.models.tag_mute import TagMute
 from conduit.models.user import User
 from conduit.repositories.notifications import of_visible_article
 
@@ -51,6 +53,21 @@ def liked_comments(session: Session, user_id: int) -> list[Row[tuple[int, str, s
         .join(Comment.article)
         .join(CommentLike, CommentLike.comment_id == Comment.id)
         .where(CommentLike.user_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Comment.created_at, Comment.id)
+    )
+    return list(session.execute(query))
+
+
+def comment_reports(session: Session, user_id: int) -> list[Row[tuple[int, str, str, str]]]:
+    """Gönderilen şikâyetlerin yorum `id`si, nedeni ve makalenin `slug`, `title` değerleri, eski yorumdan yeniye.
+
+    Kapatılan şikâyetler ve gizlenen yorumların şikâyetleri dahildir.
+    """
+    query = (
+        select(Comment.id, CommentReport.reason, Article.slug, Article.title)
+        .join(Comment.article)
+        .join(CommentReport, CommentReport.comment_id == Comment.id)
+        .where(CommentReport.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Comment.created_at, Comment.id)
     )
     return list(session.execute(query))
@@ -144,6 +161,12 @@ def following(session: Session, user_id: int) -> list[str]:
 def followed_tags(session: Session, user_id: int) -> list[str]:
     """Takip edilen etiketler."""
     query = select(TagFollow.tag).where(TagFollow.follower_id == user_id).order_by(TagFollow.tag)
+    return list(session.scalars(query))
+
+
+def muted_tags(session: Session, user_id: int) -> list[str]:
+    """Susturulan etiketler."""
+    query = select(TagMute.tag).where(TagMute.user_id == user_id).order_by(TagMute.tag)
     return list(session.scalars(query))
 
 
