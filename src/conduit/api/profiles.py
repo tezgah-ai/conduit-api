@@ -7,7 +7,7 @@ from conduit.api.formats import author_profile
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.user import User
-from conduit.services import blocks, follows, users
+from conduit.services import articles, blocks, follows, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -21,6 +21,16 @@ def _profile_response(session: Session, viewer: User | None, user: User) -> dict
 
 
 # Username `/` içerebildiği için path parametreleri `:path` ile alınır.
+# Oturum istemez. Aşağıdaki profil adresinden önce tanımlanır; yoksa `:path` bu adresi de yakalar.
+@router.get("/profiles/{username:path}/article-years")
+def read_article_years(
+    username: str,
+    session: Annotated[Session, Depends(get_session)],
+) -> dict[str, list[dict[str, int]]]:
+    user = users.get_by_username(session, username)
+    return {"years": [{"year": year, "count": count} for year, count in articles.years(session, user)]}
+
+
 # Oturum istemez; geçerli token yalnızca `following` ve `blocking` değerlerini belirler.
 @router.get("/profiles/{username:path}")
 def read_profile(
