@@ -16,6 +16,7 @@ from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
 from conduit.models.notification import Notification
 from conduit.models.pin import Pin
+from conduit.models.poll import Poll, PollOption, PollVote
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
 from conduit.models.reading_list import ReadingList, ReadingListItem
@@ -35,6 +36,34 @@ def articles(session: Session, user_id: int) -> list[Article]:
         .order_by(Article.created_at, Article.id)
     )
     return list(session.scalars(query))
+
+
+def polls(session: Session, user_id: int) -> dict[int, tuple[str, list[str]]]:
+    """Kullanıcının makalelerindeki anketlerin sorusu ve sıralı seçenekleri, makale `id`si başına."""
+    query = (
+        select(Poll.article_id, Poll.question, PollOption.text)
+        .join(PollOption, PollOption.poll_id == Poll.id)
+        .join(Article, Article.id == Poll.article_id)
+        .where(Article.author_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Poll.article_id, PollOption.position)
+    )
+    found: dict[int, tuple[str, list[str]]] = {}
+    for article_id, question, text in session.execute(query):
+        found.setdefault(article_id, (question, []))[1].append(text)
+    return found
+
+
+def poll_votes(session: Session, user_id: int) -> list[Row[tuple[str, str, str, str]]]:
+    """Kullanıcının oylarının soru, seçenek ve makalenin `slug`, `title` değerleri, eski makaleden yeniye."""
+    query = (
+        select(Poll.question, PollOption.text, Article.slug, Article.title)
+        .join(PollVote, PollVote.poll_id == Poll.id)
+        .join(PollOption, PollOption.id == PollVote.option_id)
+        .join(Article, Article.id == Poll.article_id)
+        .where(PollVote.user_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Article.created_at, Article.id)
+    )
+    return list(session.execute(query))
 
 
 def comments(session: Session, user_id: int) -> list[Row[tuple[Comment, str, str]]]:
