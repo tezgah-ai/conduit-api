@@ -50,6 +50,16 @@ def _unique_slug(session: Session, title: str, article_id: int | None = None) ->
     return slug
 
 
+def _own_slug(article: Article, title: str) -> str | None:
+    """Makalenin `title`a ait kendi adresi: eksiz metin, yoksa alfabetik olarak ilk ekli eski adres."""
+    base = _slugify(title)
+    own = {known.slug for known in article.slugs}
+    if base in own:
+        return base
+    suffixed = re.compile(rf"{re.escape(base)}-[0-9a-f]{{8}}")
+    return min((slug for slug in own if slug != article.slug and suffixed.fullmatch(slug)), default=None)
+
+
 def _key_of(series: str | None) -> str | None:
     return None if series is None else series_key(series)
 
@@ -270,7 +280,8 @@ def _change(session: Session, article_id: int, changes: Callable[[Article], dict
         publishing = article.draft and fields.get("draft") is False
         slug = None
         if "title" in fields and _slugify(fields["title"]) != _slugify(article.title):
-            slug = fields["slug"] = _unique_slug(session, fields["title"], article_id)
+            title = fields["title"]
+            slug = fields["slug"] = _own_slug(article, title) or _unique_slug(session, title, article_id)
         # Alanlar yazılmadan önce alınır. Geri alınan denemede sürüm de geri alınır.
         if any(name in fields and fields[name] != getattr(article, name) for name in VERSIONED_FIELDS):
             previous = {name: getattr(article, name) for name in VERSIONED_FIELDS}
