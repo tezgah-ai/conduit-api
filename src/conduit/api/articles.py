@@ -80,13 +80,9 @@ def list_articles(
     hide_muted: Annotated[str | None, Query(alias="hideMuted")] = None,
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)
-<<<<<<< HEAD
     found, total = articles.search(
-        session, tag, author, favorited, sort, limit, offset, q, pinned_first, viewer, hide_muted
+        session, tag, author, favorited, sort, limit, offset, q, pinned_first, viewer, hide_muted, period
     )
-=======
-    found, total = articles.search(session, tag, author, favorited, sort, limit, offset, q, pinned_first, period)
->>>>>>> origin/main
     return _article_list_response(session, found, total, viewer)
 
 
