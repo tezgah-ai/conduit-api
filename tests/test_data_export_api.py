@@ -34,11 +34,8 @@ FIELDS = {
     "lists",
     "commentReports",
     "articleNotes",
-<<<<<<< HEAD
-    "typoSuggestions",
-=======
     "pollVotes",
->>>>>>> origin/main
+    "typoSuggestions",
 }
 LISTS = (
     "pollVotes",
