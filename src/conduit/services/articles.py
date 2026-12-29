@@ -89,6 +89,7 @@ def create(session: Session, author: User, body: Any) -> Article:
             description=fields["description"],
             body=fields["body"],
             tag_list=fields["tagList"],
+            sources=fields.get("sources", []),
             draft=fields["draft"],
             publish_at=fields.get("publishAt"),
             author=author,

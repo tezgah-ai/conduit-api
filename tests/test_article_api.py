@@ -78,6 +78,7 @@ def test_post_article_returns_created_article(client, record_property):
         "readLater": False,
         "readingProgress": 0,
         "series": None,
+        "sources": [],
         "favorited": False,
         "favoritesCount": 0,
         "author": {"username": "jake", **profile, "following": False},

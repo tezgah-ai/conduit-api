@@ -70,7 +70,7 @@ def _article_response(session: Session, article: Article, viewer: User | None) -
         saved=article.id in read_later.saved_ids(session, viewer, [article.id]),
         progress=reading_progress.progress_by_article(session, viewer, [article.id]).get(article.id, 0),
     )
-    return {"article": {**summary, "body": article.body}}
+    return {"article": {**summary, "body": article.body, "sources": article.sources}}
 
 
 # Oturum istemez; geçerli token `author.following` ve `favorited` değerlerini ve `hideMuted` süzgecini belirler.

@@ -116,7 +116,7 @@ def test_list_items_are_article_summaries(client, record_property):
     assert client.post(f"/api/articles/{slug}/favorite", headers=reader).status_code == 200
     _save(client, slug, reader)
     single = client.get(f"/api/articles/{slug}", headers=reader).json()["article"]
-    del single["body"]
+    del single["body"], single["sources"]
 
     response = client.get(PATH, headers=reader)
 
