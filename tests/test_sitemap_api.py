@@ -48,8 +48,8 @@ def _create(client, headers, title, **fields):
     return response.json()["article"]["slug"]
 
 
-def _set(session, slug, **values):
-    session.execute(update(Article).where(Article.slug == slug).values(**values))
+def _set(session, current_slug, /, **values):
+    session.execute(update(Article).where(Article.slug == current_slug).values(**values))
     session.commit()
 
 
