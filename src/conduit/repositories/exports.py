@@ -7,6 +7,7 @@ from sqlalchemy import Row, and_, select
 from sqlalchemy.orm import Session
 
 from conduit.models.article import Article
+from conduit.models.article_highlight import ArticleHighlight
 from conduit.models.article_note import ArticleNote
 from conduit.models.block import Block
 from conduit.models.comment import Comment
@@ -186,6 +187,17 @@ def article_notes(session: Session, user_id: int) -> list[Row[tuple[str, str, st
         .join(ArticleNote, ArticleNote.article_id == Article.id)
         .where(ArticleNote.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Article.slug)
+    )
+    return list(session.execute(query))
+
+
+def highlights(session: Session, user_id: int) -> list[Row[tuple[str, str, str]]]:
+    """Saklanan cümlelerin makale `slug`, `title` ve metin değerleri, `slug` ve sonra saklanma sırasıyla."""
+    query = (
+        select(Article.slug, Article.title, ArticleHighlight.text)
+        .join(ArticleHighlight, ArticleHighlight.article_id == Article.id)
+        .where(ArticleHighlight.user_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Article.slug, ArticleHighlight.id)
     )
     return list(session.execute(query))
 
