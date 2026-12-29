@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Boolean, DateTime,ForeignKey, Index, Text, false, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from conduit.models import Base
@@ -42,6 +42,8 @@ class Article(Base):
     body: Mapped[str] = mapped_column(Text)
     # Dizi, etiketlerin sırasını korur.
     tag_list: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    # Yazarın gönderdiği sırayla `{"name", "url"}` nesneleri.
+    sources: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     # Taslak yalnızca yazarına görünür.
     draft: Mapped[bool] = mapped_column(Boolean, default=False)
     # Zamanlanmış taslağın yayın zamanı; zamanlanmamış ve yayımlanmış makalede boştur.

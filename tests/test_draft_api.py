@@ -363,7 +363,7 @@ def test_drafts_lists_own_drafts_last_updated_first(client, session, record_prop
 
     expected = [_read(client, slug, headers) for slug in (first, second)]
     for article in expected:
-        del article["body"]
+        del article["body"], article["sources"]
     assert body == {"articles": expected, "articlesCount": 2}
 
 

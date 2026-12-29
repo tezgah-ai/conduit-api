@@ -1,7 +1,9 @@
 """Request gövdesindeki `user`, `article` ve `comment` nesnelerinin ve liste parametrelerinin doğrulaması."""
 import re
+import unicodedata
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from email_validator import EmailNotValidError, validate_email
 
@@ -42,6 +44,10 @@ MAX_OPTION_LENGTH = 100
 # Anketteki en az ve en fazla seçenek sayısı.
 MIN_OPTIONS = 2
 MAX_OPTIONS = 5
+# Makaledeki en fazla kaynak sayısı.
+MAX_SOURCES = 10
+# Kaynak alanlarının hata adı ve kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+SOURCE_FIELDS = {"name": ("sourceName", 200), "url": ("sourceUrl", 2000)}
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
 MAX_BIGINT = 2**63 - 1
 # ISO 8601 tarih-saat; saat dilimi (`Z` ya da `±HH:mm`) zorunludur.
@@ -239,8 +245,50 @@ def validate_user_update(body: Any) -> dict[str, str | bool | None]:
     return fields
 
 
+def _is_web_address(value: str) -> bool:
+    """`http://` ya da `https://` ile başlayan, host'lu, boşluksuz ve kontrol karaktersiz adres mi."""
+    if not value.lower().startswith(("http://", "https://")):
+        return False
+    if any(char.isspace() or unicodedata.category(char) == "Cc" for char in value):
+        return False
+    try:
+        return bool(urlsplit(value).hostname)
+    # Kapanmayan `[` gibi ayrıştırılamayan adres.
+    except ValueError:
+        return False
+
+
+def _sources(value: Any) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
+    """Kenar boşluğu atılmış kaynaklar ve hatalar; her hata alanı için ilk hata bildirilir.
+
+    Bilinmeyen anahtarlar atlanır. Hata varsa kaynak listesi kullanılmaz.
+    """
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        return [], {"sources": [INVALID]}
+    if len(value) > MAX_SOURCES:
+        return [], {"sources": [f"can't have more than {MAX_SOURCES} items"]}
+    sources: list[dict[str, str]] = []
+    errors: dict[str, list[str]] = {}
+    for item in value:
+        source: dict[str, str] = {}
+        for field, (key, max_length) in SOURCE_FIELDS.items():
+            text = item.get(field)
+            text = text.strip() if isinstance(text, str) else text
+            error = _required_error(field, text)
+            if error is None and len(text) > max_length:
+                error = f"is too long (maximum is {max_length} characters)"
+            if error is None and field == "url" and not _is_web_address(text):
+                error = INVALID
+            if error:
+                errors.setdefault(key, [error])
+            else:
+                source[field] = text
+        sources.append(source)
+    return sources, errors
+
+
 def _article_fields(article: dict[str, Any], required: tuple[str, ...], published: bool = False) -> dict[str, Any]:
-    """`required` alanlarını ve gönderildiyse `tagList`, `draft`, `publishAt` ile `series`i doğrular.
+    """`required` alanlarını ve gönderildiyse `tagList`, `draft`, `publishAt`, `series` ile `sources`u doğrular.
 
     `series`in kenar boşluğu atılır, ardışık boşlukları teke iner; boş ad `None` olur.
     Tekrar eden etiket bir kez kalır. `published` doğruysa `draft: true` ve `null` olmayan `publishAt` hatalıdır:
@@ -283,6 +331,12 @@ def _article_fields(article: dict[str, Any], required: tuple[str, ...], publishe
                 errors["series"] = [f"is too long (maximum is {MAX_SERIES_LENGTH} characters)"]
             else:
                 fields["series"] = name or None
+    if "sources" in article:
+        sources, source_errors = _sources(article["sources"])
+        if source_errors:
+            errors.update(source_errors)
+        else:
+            fields["sources"] = sources
     if errors:
         raise ApiError(422, errors)
     return fields
@@ -292,7 +346,8 @@ ARTICLE_TEXT_FIELDS = ("title", "description", "body")
 
 
 def validate_article_create(body: Any) -> dict[str, Any]:
-    """`title`, `description`, `body`, `tagList` (gönderilmezse boş), `draft` ve gönderildiyse `publishAt` ile `series`.
+    """`title`, `description`, `body`, `tagList` (gönderilmezse boş), `draft` ve gönderildiyse `publishAt`,
+    `series` ile `sources`.
 
     `draft` gönderilmezse `False`; zamanlanan makale her zaman taslaktır. Hatalı alan varsa 422 üretir.
     """

@@ -253,5 +253,5 @@ def test_search_results_keep_the_list_format(client, record_property):
 
     body = _list(client, q="zebra")
 
-    expected = {key: value for key, value in created.items() if key != "body"}
+    expected = {key: value for key, value in created.items() if key not in ("body", "sources")}
     assert body == {"articles": [expected], "articlesCount": 1}
