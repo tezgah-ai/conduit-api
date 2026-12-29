@@ -6,6 +6,7 @@ from typing import Any
 from email_validator import EmailNotValidError, validate_email
 
 from conduit.core.errors import ApiError
+from conduit.models.comment_report import REPORT_REASONS
 from conduit.models.user import NOTIFICATION_TYPES
 from conduit.services.profanity import contains_profanity
 
@@ -301,6 +302,18 @@ def validate_comment_create(body: Any) -> dict[str, str]:
     if error:
         raise ApiError(422, {"body": [error]})
     return {"body": comment["body"]}
+
+
+def validate_comment_report(body: Any) -> str:
+    """Gövdedeki `report.reason`; eksik, boş ya da geçerli nedenlerden biri değilse 422 üretir."""
+    value = _object(body, "report").get("reason")
+    if value is None or value == "":
+        error = BLANK
+    elif not isinstance(value, str) or value not in REPORT_REASONS:
+        error = INVALID
+    else:
+        return value
+    raise ApiError(422, {"reason": [error]})
 
 
 def validate_article_update(body: Any, published: bool = False) -> dict[str, Any]:

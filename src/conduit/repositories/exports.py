@@ -10,6 +10,7 @@ from conduit.models.article import Article
 from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.comment_like import CommentLike
+from conduit.models.comment_report import CommentReport
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
 from conduit.models.notification import Notification
@@ -50,6 +51,21 @@ def liked_comments(session: Session, user_id: int) -> list[Row[tuple[int, str, s
         .join(Comment.article)
         .join(CommentLike, CommentLike.comment_id == Comment.id)
         .where(CommentLike.user_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Comment.created_at, Comment.id)
+    )
+    return list(session.execute(query))
+
+
+def comment_reports(session: Session, user_id: int) -> list[Row[tuple[int, str, str, str]]]:
+    """Gönderilen şikâyetlerin yorum `id`si, nedeni ve makalenin `slug`, `title` değerleri, eski yorumdan yeniye.
+
+    Kapatılan şikâyetler ve gizlenen yorumların şikâyetleri dahildir.
+    """
+    query = (
+        select(Comment.id, CommentReport.reason, Article.slug, Article.title)
+        .join(Comment.article)
+        .join(CommentReport, CommentReport.comment_id == Comment.id)
+        .where(CommentReport.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Comment.created_at, Comment.id)
     )
     return list(session.execute(query))
