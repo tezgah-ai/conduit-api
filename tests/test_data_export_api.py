@@ -30,11 +30,8 @@ FIELDS = {
     "likedComments",
     "followedTags",
     "notificationPreferences",
-<<<<<<< HEAD
-    "commentReports",
-=======
     "lists",
->>>>>>> origin/main
+    "commentReports",
 }
 LISTS = (
     "lists",
