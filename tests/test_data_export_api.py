@@ -30,8 +30,10 @@ FIELDS = {
     "likedComments",
     "followedTags",
     "notificationPreferences",
+    "lists",
 }
 LISTS = (
+    "lists",
     "articles",
     "comments",
     "favorites",
@@ -459,6 +461,10 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         _comment(client, other, own)
         _favorite(client, other, own)
         _pin(client, headers, own)
+        response = client.post("/api/user/lists", headers=headers, json={"list": {"name": f"liste {number}"}})
+        assert response.status_code == 201
+        path = f"/api/user/lists/{response.json()['list']['id']}/articles/{theirs}"
+        assert client.post(path, headers=headers).status_code == 200
         # Engel takipleri kaldırdığı için engellenen ayrı bir kullanıcıdır.
         _register(client, f"blocked{number}")
         _block(client, headers, f"blocked{number}")

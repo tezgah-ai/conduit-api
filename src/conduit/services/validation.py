@@ -26,6 +26,8 @@ MAX_PROGRESS = 100
 MAX_SEARCH_LENGTH = 100
 # Seri adının boşlukları düzenlendikten sonraki en fazla karakter sayısı.
 MAX_SERIES_LENGTH = 100
+# Okuma listesi adının kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_LIST_NAME_LENGTH = 50
 # Takip edilebilen etiketin en fazla karakter sayısı.
 MAX_FOLLOWED_TAG_LENGTH = 100
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
@@ -132,6 +134,18 @@ def validate_tag(tag: str) -> None:
     else:
         return
     raise ApiError(422, {"tag": [error]})
+
+
+def validate_list_name(body: Any) -> str:
+    """Gövdedeki `list.name`in kenar boşluğu atılmış hali; eksik, boş, hatalı ya da çok uzunsa 422 üretir."""
+    value = _object(body, "list").get("name")
+    name = value.strip() if isinstance(value, str) else value
+    error = _required_error("name", name)
+    if error is None and len(name) > MAX_LIST_NAME_LENGTH:
+        error = f"is too long (maximum is {MAX_LIST_NAME_LENGTH} characters)"
+    if error:
+        raise ApiError(422, {"name": [error]})
+    return name
 
 
 def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool = True) -> dict[str, str]:

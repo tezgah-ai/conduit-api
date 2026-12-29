@@ -38,6 +38,8 @@ class Export:
     read_later_articles: list[Row[tuple[str, str]]]
     pinned_article: Row[tuple[str, str]] | None
     reading_progress: list[Row[tuple[str, str, int]]]
+    # Listenin adı ve yazılarının `(slug, title)` değerleri.
+    lists: list[tuple[str, list[tuple[str, str]]]]
 
 
 def collect(session: Session, user: User) -> Export:
@@ -72,6 +74,7 @@ def collect(session: Session, user: User) -> Export:
         read_later_articles=exports.read_later_articles(session, user_id),
         pinned_article=exports.pinned_article(session, user_id),
         reading_progress=exports.reading_progress(session, user_id),
+        lists=exports.reading_lists(session, user_id),
     )
     # Bütün okumalardan sonra: hesap silme tek transaction'dır, hesap hâlâ varsa okumalar eksiksizdir.
     if not users.exists(session, user_id):
