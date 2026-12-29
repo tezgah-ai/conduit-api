@@ -33,8 +33,10 @@ FIELDS = {
     "notificationPreferences",
     "lists",
     "commentReports",
+    "pollVotes",
 }
 LISTS = (
+    "pollVotes",
     "lists",
     "articles",
     "comments",
@@ -463,6 +465,13 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         _comment(client, other, own)
         _favorite(client, other, own)
         _pin(client, headers, own)
+        # Biri kendi, biri başkasının anketi; `headers` yalnızca ikincisine oy verir.
+        poll = {"poll": {"question": "soru", "options": ["a", "b"]}}
+        assert client.put(f"/api/articles/{own}/poll", headers=headers, json=poll).status_code == 200
+        created = client.put(f"/api/articles/{theirs}/poll", headers=other, json=poll)
+        assert created.status_code == 200
+        vote = {"vote": {"optionId": created.json()["poll"]["options"][0]["id"]}}
+        assert client.post(f"/api/articles/{theirs}/poll/vote", headers=headers, json=vote).status_code == 200
         response = client.post("/api/user/lists", headers=headers, json={"list": {"name": f"liste {number}"}})
         assert response.status_code == 201
         path = f"/api/user/lists/{response.json()['list']['id']}/articles/{theirs}"
