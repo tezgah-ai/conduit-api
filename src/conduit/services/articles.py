@@ -163,11 +163,14 @@ def search(
     offset: str | None,
     q: str | None = None,
     pinned_first: str | None = None,
+    viewer: User | None = None,
+    hide_muted: str | None = None,
 ) -> tuple[list[Article], int]:
     """Listenin istenen sayfası ve süzgece uyan toplam makale sayısı.
 
     `q` boşluklardan kelimelere ayrılır; her kelime makalede aranır.
     `pinned_first` yalnızca `true` olup `author` da verildiğinde yazarın sabit makalesini öne alır.
+    `hide_muted` yalnızca `true` olup `viewer` varken onun susturduğu etiketleri uygular.
     """
     page_limit, page_offset = validate_pagination(limit, offset)
     text = validate_search(q)
@@ -177,7 +180,10 @@ def search(
     words = [] if text is None else text.split()
     by_favorites = sort == "favorites"
     on_top = author is not None and pinned_first == "true"
-    return articles.find(session, tag, author, favorited, words, by_favorites, on_top, page_limit, page_offset)
+    hide_muted_of = viewer.id if viewer is not None and hide_muted == "true" else None
+    return articles.find(
+        session, tag, author, favorited, words, by_favorites, on_top, page_limit, page_offset, hide_muted_of
+    )
 
 
 def feed(session: Session, user: User, limit: str | None, offset: str | None) -> tuple[list[Article], int]:

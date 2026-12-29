@@ -18,6 +18,7 @@ from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
 from conduit.models.reading_progress import ReadingProgress
 from conduit.models.tag_follow import TagFollow
+from conduit.models.tag_mute import TagMute
 from conduit.models.user import User
 from conduit.repositories.notifications import of_visible_article
 
@@ -124,6 +125,12 @@ def following(session: Session, user_id: int) -> list[str]:
 def followed_tags(session: Session, user_id: int) -> list[str]:
     """Takip edilen etiketler."""
     query = select(TagFollow.tag).where(TagFollow.follower_id == user_id).order_by(TagFollow.tag)
+    return list(session.scalars(query))
+
+
+def muted_tags(session: Session, user_id: int) -> list[str]:
+    """Susturulan etiketler."""
+    query = select(TagMute.tag).where(TagMute.user_id == user_id).order_by(TagMute.tag)
     return list(session.scalars(query))
 
 

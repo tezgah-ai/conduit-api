@@ -57,6 +57,14 @@ def lock_reference(session: Session, user_id: int) -> bool:
     return session.scalars(query).one_or_none() is not None
 
 
+def lock(session: Session, user_id: int) -> None:
+    """Kullanıcıyı transaction sonuna kadar kilitler: kendi takip ve susturma istekleri sıraya girer.
+
+    Kullanıcıya bağlanan başka kayıtların yazılmasını (`FOR KEY SHARE`) bekletmez.
+    """
+    session.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+
+
 def lock_pair(session: Session, first_id: int, second_id: int) -> None:
     """İki kullanıcıyı transaction sonuna kadar kilitler: aynı ikilinin engelleme ve takip istekleri sıraya girer.
 

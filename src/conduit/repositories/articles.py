@@ -13,6 +13,7 @@ from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
 from conduit.models.series_follow import SeriesFollow
 from conduit.models.tag_follow import TagFollow
+from conduit.models.tag_mute import TagMute
 from conduit.models.user import User
 from conduit.repositories import notifications
 
@@ -89,6 +90,11 @@ def _contains_word(word: str) -> ColumnElement[bool]:
     )
 
 
+def _has_muted_tag(user_id: int) -> ColumnElement[bool]:
+    """Makale `user_id` kullanıcısının susturduğu etiketlerden birini taşıyor mu?"""
+    return select(TagMute.tag).where(TagMute.user_id == user_id, TagMute.tag == any_(Article.tag_list)).exists()
+
+
 def find(
     session: Session,
     tag: str | None,
@@ -99,11 +105,13 @@ def find(
     pinned_first: bool,
     limit: int,
     offset: int,
+    hide_muted_of: int | None = None,
 ) -> tuple[list[Article], int]:
     """Süzgece uyan yayımlanmış makalelerin istenen dilimi ve süzgece uyan toplam sayı.
 
     Sıra en yeniden eskiyedir; `by_favorites` ise önce favori sayısı çok olan gelir.
     `pinned_first` ise sabit makale bu sıranın önüne geçer.
+    `hide_muted_of` verilirse o kullanıcının susturduğu etiketleri taşıyan makaleler çıkar; kendi makaleleri kalır.
     """
     conditions = [Article.draft.is_(False)]
     if tag is not None:
@@ -114,13 +122,16 @@ def find(
         by_user = select(Favorite.article_id).join(User, User.id == Favorite.user_id).where(User.username == favorited)
         conditions.append(Article.id.in_(by_user))
     conditions.extend(_contains_word(word) for word in words)
+    if hide_muted_of is not None:
+        conditions.append(or_(Article.author_id == hide_muted_of, ~_has_muted_tag(hide_muted_of)))
     return _page(session, conditions, limit, offset, by_favorites=by_favorites, pinned_first=pinned_first)
 
 
 def find_by_followed(session: Session, follower_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
     """`follower_id` kullanıcısının takip ettiği yazarların ya da etiketlerin yayımlanmış makaleleri.
 
-    Kendi makaleleri ve engellediği kullanıcıların makaleleri dahil değildir. Dilim ve toplam `find` gibidir.
+    Kendi makaleleri, engellediği kullanıcıların ve susturduğu etiketlerin makaleleri dahil değildir.
+    Dilim ve toplam `find` gibidir.
     """
     followed = select(Follow.followed_id).where(Follow.follower_id == follower_id)
     blocked = select(Block.blocked_id).where(Block.blocker_id == follower_id)
@@ -135,6 +146,7 @@ def find_by_followed(session: Session, follower_id: int, limit: int, offset: int
         or_(Article.author_id.in_(followed), has_followed_tag),
         Article.author_id != follower_id,
         Article.author_id.not_in(blocked),
+        ~_has_muted_tag(follower_id),
     ]
     return _page(session, conditions, limit, offset)
 

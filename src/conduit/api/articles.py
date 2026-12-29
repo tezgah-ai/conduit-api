@@ -58,7 +58,7 @@ def _article_response(session: Session, article: Article, viewer: User | None) -
     return {"article": {**summary, "body": article.body}}
 
 
-# Oturum istemez; geçerli token yalnızca `author.following` ve `favorited` değerlerini belirler.
+# Oturum istemez; geçerli token `author.following` ve `favorited` değerlerini ve `hideMuted` süzgecini belirler.
 @router.get("/articles")
 def list_articles(
     session: Annotated[Session, Depends(get_session)],
@@ -74,9 +74,13 @@ def list_articles(
     offset: str | None = None,
     # Yalnızca `true` değeri, `author` ile birlikte sırayı değiştirir.
     pinned_first: Annotated[str | None, Query(alias="pinnedFirst")] = None,
+    # Yalnızca `true` değeri, geçerli token ile susturulan etiketleri çıkarır.
+    hide_muted: Annotated[str | None, Query(alias="hideMuted")] = None,
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)
-    found, total = articles.search(session, tag, author, favorited, sort, limit, offset, q, pinned_first)
+    found, total = articles.search(
+        session, tag, author, favorited, sort, limit, offset, q, pinned_first, viewer, hide_muted
+    )
     return _article_list_response(session, found, total, viewer)
 
 
