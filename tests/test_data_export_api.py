@@ -33,6 +33,7 @@ FIELDS = {
     "notificationPreferences",
     "lists",
     "commentReports",
+    "articleNotes",
 }
 LISTS = (
     "lists",
