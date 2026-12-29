@@ -11,6 +11,7 @@ from conduit.models.follow import Follow
 from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
+from conduit.models.reading_list import ReadingListItem
 from conduit.models.series_follow import SeriesFollow
 from conduit.models.tag_follow import TagFollow
 from conduit.models.tag_mute import TagMute
@@ -167,6 +168,14 @@ def find_read_later(session: Session, user_id: int, limit: int, offset: int) -> 
     conditions = [Article.draft.is_(False), Article.id.in_(select(ReadLater.article_id).where(own))]
     saved_at = select(ReadLater.created_at).where(own, ReadLater.article_id == Article.id).scalar_subquery()
     return _page(session, conditions, limit, offset, newest_by=saved_at)
+
+
+def find_in_reading_list(session: Session, list_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
+    """`list_id` listesindeki yazılar, son eklenen önce; dilim ve toplam `find` gibidir."""
+    own = ReadingListItem.list_id == list_id
+    conditions = [Article.draft.is_(False), Article.id.in_(select(ReadingListItem.article_id).where(own))]
+    added_at = select(ReadingListItem.created_at).where(own, ReadingListItem.article_id == Article.id)
+    return _page(session, conditions, limit, offset, newest_by=added_at.scalar_subquery())
 
 
 def find_next(session: Session, current: Article, excluded_ids: set[int], viewer_id: int | None) -> Article | None:

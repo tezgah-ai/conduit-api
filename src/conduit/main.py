@@ -8,6 +8,7 @@ from conduit.api import (
     password_resets,
     profiles,
     rss,
+    reading_lists,
     share_links,
     tags,
     test_mails,
@@ -23,6 +24,7 @@ app.add_exception_handler(ApiError, api_error_handler)
 app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(version.router, prefix=API_PREFIX)
 app.include_router(users.router, prefix=API_PREFIX)
+app.include_router(reading_lists.router, prefix=API_PREFIX)
 app.include_router(articles.router, prefix=API_PREFIX)
 app.include_router(share_links.router, prefix=API_PREFIX)
 app.include_router(tags.router, prefix=API_PREFIX)
