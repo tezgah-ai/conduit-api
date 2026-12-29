@@ -31,6 +31,7 @@ FIELDS = {
     "followedTags",
     "notificationPreferences",
     "lists",
+    "commentReports",
 }
 LISTS = (
     "lists",

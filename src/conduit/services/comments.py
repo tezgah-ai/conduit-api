@@ -8,9 +8,9 @@ from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.user import User
-from conduit.repositories import blocks, comment_likes, comments, users
+from conduit.repositories import blocks, comment_likes, comment_reports, comments, users
 from conduit.services import notifications
-from conduit.services.validation import validate_comment_create
+from conduit.services.validation import validate_comment_create, validate_comment_report
 
 # `comments.id` kolonunun (PostgreSQL integer) alabileceği en büyük değer.
 MAX_ID = 2**31 - 1
@@ -116,6 +116,55 @@ def set_liked(session: Session, article: Article, user: User, comment_id: str, l
     change(session, user.id, comment.id)
     comments.save_and_keep_loaded(session)
     return comment
+
+
+def report(session: Session, article: Article, user: User, comment_id: str, body: Any) -> str:
+    """Sıra: görülebilen yorum bu makalede yoksa 404, kullanıcı yorumun sahibi ya da makalenin yazarıysa 403,
+    neden, daha önce şikâyet edilmişse 422. Kaydedilen nedeni döner.
+
+    Yorum ya da kullanıcı yazma sırasında silinirse veritabanı yazmayı reddeder; istek baştan çalışır.
+    """
+    comment = _get_visible(session, article, user, comment_id)
+    if user.id in (comment.author_id, article.author_id):
+        raise ApiError(403, {"comment": ["forbidden"]})
+    reason = validate_comment_report(body)
+    if not comment_reports.add(session, user.id, comment.id, reason):
+        raise ApiError(422, {"report": ["already exists"]})
+    session.commit()
+    return reason
+
+
+def _check_article_author(article: Article, user: User) -> None:
+    if article.author_id != user.id:
+        raise ApiError(403, {"comment": ["forbidden"]})
+
+
+def open_reports(session: Session, article: Article, user: User) -> dict[int, dict[str, int]]:
+    """Açık şikâyeti olan yorum başına neden sayıları, `comment_id` sırasıyla.
+
+    Kullanıcı makalenin yazarı değilse 403.
+    """
+    _check_article_author(article, user)
+    reports: dict[int, dict[str, int]] = {}
+    for comment_id, reason, count in comment_reports.open_counts(session, article.id):
+        reports.setdefault(comment_id, {})[reason] = count
+    return reports
+
+
+def close_reports(session: Session, article: Article, user: User, comment_id: str) -> None:
+    """Sıra: yorum bu makalede yoksa 404, kullanıcı makalenin yazarı değilse 403. Tekrarlanabilir."""
+    comment = _get(session, article, comment_id)
+    _check_article_author(article, user)
+    comment_reports.close(session, comment.id)
+    session.commit()
+
+
+def reported_ids(session: Session, viewer: User | None, comment_ids: Iterable[int]) -> set[int]:
+    """`comment_ids` içinden `viewer`ın şikâyet ettikleri; oturum yoksa (`None`) boş."""
+    ids = set(comment_ids)
+    if viewer is None or not ids:
+        return set()
+    return comment_reports.reported_among(session, viewer.id, ids)
 
 
 def like_counts(session: Session, comment_ids: Iterable[int]) -> dict[int, int]:
