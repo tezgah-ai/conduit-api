@@ -1,4 +1,4 @@
-"""Okuma listeleri ve listeye yazı ekleme/çıkarma; listedeki yazıların okunması `api.articles` içindedir."""
+"""Okuma listeleri ve listeye yazı ekleme/çıkarma; listedeki yazıların okunması (paylaşım linkiyle okuma dahil) `api.articles` içindedir."""
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, Response, status
@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
-from conduit.services import articles, reading_lists, users
+from conduit.services import articles, list_share_links, reading_lists, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -66,6 +66,46 @@ def delete_reading_list(
 ) -> Response:
     user = users.authenticate(session, authorization)
     reading_lists.delete(session, user, list_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _own_list_id(session: Session, authorization: str | None, list_id: str) -> int:
+    # Sıra: kimlik, liste sahipliği.
+    user = users.authenticate(session, authorization)
+    return reading_lists.get(session, user, list_id).id
+
+
+def _share_link_response(token: str | None) -> dict[str, dict[str, str] | None]:
+    return {"shareLink": None if token is None else {"token": token}}
+
+
+@router.get("/user/lists/{list_id}/share-link")
+def read_list_share_link(
+    list_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, str] | None]:
+    found_id = _own_list_id(session, authorization, list_id)
+    return _share_link_response(list_share_links.get_token(session, found_id))
+
+
+@router.post("/user/lists/{list_id}/share-link")
+def create_list_share_link(
+    list_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, str] | None]:
+    found_id = _own_list_id(session, authorization, list_id)
+    return _share_link_response(list_share_links.create(session, found_id))
+
+
+@router.delete("/user/lists/{list_id}/share-link", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_list_share_link(
+    list_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> Response:
+    list_share_links.revoke(session, _own_list_id(session, authorization, list_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
