@@ -35,6 +35,7 @@ FIELDS = {
     "commentReports",
     "articleNotes",
     "pollVotes",
+    "typoSuggestions",
 }
 LISTS = (
     "pollVotes",

@@ -7,14 +7,17 @@ from conduit.api.formats import timestamp
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.notification import Notification
+from conduit.models.typo_suggestion import ANSWERS
 from conduit.services import notifications, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
+# Önerilen metni de taşıyan bildirim türleri.
+ANSWER_TYPES = tuple(f"suggestion_{answer}" for answer in ANSWERS)
 
 
 def _notification(notification: Notification) -> dict[str, Any]:
     actor, article = notification.actor, notification.article
-    return {
+    body = {
         "id": notification.id,
         "type": notification.type,
         "actor": {"username": actor.username, "image": actor.image},
@@ -22,6 +25,9 @@ def _notification(notification: Notification) -> dict[str, Any]:
         "createdAt": timestamp(notification.created_at),
         "read": notification.read,
     }
+    if notification.type in ANSWER_TYPES:
+        body["suggestion"] = {"original": notification.suggestion.original}
+    return body
 
 
 @router.get("/notifications")

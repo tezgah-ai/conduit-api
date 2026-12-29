@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
+from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
 from conduit.repositories import articles, blocks, notifications, users
 from conduit.services.mentions import find_candidate_batches
@@ -14,6 +15,22 @@ from conduit.services.validation import validate_pagination
 
 # Bir yorumda etiket bildirimi alan en fazla kullanıcı sayısı.
 MAX_MENTIONS = 10
+
+
+def suggested(session: Session, article: Article, suggestion: TypoSuggestion) -> None:
+    """Makale yazarına yazım önerisi bildirimi; tercihlerle kapatılamaz."""
+    notifications.add(
+        session, article.author_id, suggestion.sender_id, "suggestion", article.id, suggestion_id=suggestion.id
+    )
+
+
+def suggestion_answered(session: Session, article: Article, suggestion: TypoSuggestion, answer: str) -> None:
+    """Gönderene cevap bildirimi; tercihlerle kapatılamaz. Gönderen yazarı engellediyse oluşmaz."""
+    if not blocks.is_blocking(session, suggestion.sender_id, article.author_id):
+        kind = f"suggestion_{answer}"
+        notifications.add(
+            session, suggestion.sender_id, article.author_id, kind, article.id, suggestion_id=suggestion.id
+        )
 
 
 def _receives(session: Session, user_id: int, kind: str) -> bool:
