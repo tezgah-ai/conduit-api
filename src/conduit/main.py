@@ -6,6 +6,7 @@ from conduit.api import (
     health,
     notifications,
     password_resets,
+    polls,
     profiles,
     rss,
     reading_lists,
@@ -13,6 +14,7 @@ from conduit.api import (
     sitemap,
     tags,
     test_mails,
+    typo_suggestions,
     users,
     version,
 )
@@ -27,11 +29,13 @@ app.include_router(version.router, prefix=API_PREFIX)
 app.include_router(users.router, prefix=API_PREFIX)
 app.include_router(reading_lists.router, prefix=API_PREFIX)
 app.include_router(articles.router, prefix=API_PREFIX)
+app.include_router(polls.router, prefix=API_PREFIX)
 app.include_router(share_links.router, prefix=API_PREFIX)
 app.include_router(tags.router, prefix=API_PREFIX)
 app.include_router(rss.router, prefix=API_PREFIX)
 app.include_router(sitemap.router, prefix=API_PREFIX)
 app.include_router(comments.router, prefix=API_PREFIX)
+app.include_router(typo_suggestions.router, prefix=API_PREFIX)
 app.include_router(profiles.router, prefix=API_PREFIX)
 app.include_router(notifications.router, prefix=API_PREFIX)
 app.include_router(password_resets.router, prefix=API_PREFIX)

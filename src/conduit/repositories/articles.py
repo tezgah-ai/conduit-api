@@ -76,6 +76,16 @@ def lock(session: Session, article_id: int) -> Article | None:
     return session.scalars(query).one_or_none()
 
 
+def lock_reference(session: Session, article_id: int) -> bool:
+    """Makaleyi transaction sonuna kadar kalıcı silinemez yapar; makale silinmişse `False`."""
+    query = (
+        select(Article.id)
+        .where(Article.id == article_id, Article.deleted_at.is_(None))
+        .with_for_update(read=True, key_share=True)
+    )
+    return session.scalars(query).one_or_none() is not None
+
+
 def _contains_word(word: str) -> ColumnElement[bool]:
     """`word` başlık, açıklama, gövde ya da etiketlerden birinde büyük/küçük harfe bakılmadan geçiyor mu?
 
