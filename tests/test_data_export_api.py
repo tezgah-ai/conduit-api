@@ -32,6 +32,7 @@ FIELDS = {
     "mutedTags",
     "notificationPreferences",
     "lists",
+    "commentReports",
 }
 LISTS = (
     "lists",

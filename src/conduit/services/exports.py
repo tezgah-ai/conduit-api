@@ -28,6 +28,7 @@ class Export:
     versions: dict[int, list[ArticleVersion]]
     comments: list[Row[tuple[Comment, str, str]]]
     liked_comments: list[Row[tuple[int, str, str]]]
+    comment_reports: list[Row[tuple[int, str, str, str]]]
     favorites: list[Row[tuple[str, str]]]
     following: list[str]
     followers: list[str]
@@ -65,6 +66,7 @@ def collect(session: Session, user: User) -> Export:
         versions=versions,
         comments=exports.comments(session, user_id),
         liked_comments=exports.liked_comments(session, user_id),
+        comment_reports=exports.comment_reports(session, user_id),
         favorites=exports.favorites(session, user_id),
         following=exports.following(session, user_id),
         followers=exports.followers(session, user_id),

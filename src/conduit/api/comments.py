@@ -14,7 +14,7 @@ router = APIRouter(route_class=RetryOnDeletedRoute)
 
 
 def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
-    """`likesCount` ve `liked` yeni yorumun değerleridir; var olan yorum `_comments` ile döner."""
+    """`likesCount`, `liked` ve `reported` yeni yorumun değerleridir; var olan yorum `_comments` ile döner."""
     return {
         "id": comment.id,
         "createdAt": timestamp(comment.created_at),
@@ -25,6 +25,7 @@ def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
         "parentId": comment.parent_id,
         "likesCount": 0,
         "liked": False,
+        "reported": False,
         "author": author_profile(comment.author, following),
     }
 
@@ -32,12 +33,21 @@ def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
 def _comments(session: Session, found: list[Comment], viewer: User | None) -> list[dict[str, Any]]:
     """Var olan yorumların cevap biçimi; `viewer` isteği yapandır. Sorgu sayısı yorum sayısıyla artmaz."""
     followed = follows.following_ids(session, viewer, (comment.author_id for comment in found))
-    # Yazarlar beğeni sorgularından önce okunur: arada silinen hesap cevapta boş yazar bırakmaz.
+    # Yazarlar beğeni ve şikâyet sorgularından önce okunur: arada silinen hesap cevapta boş yazar bırakmaz.
     bodies = [_comment(comment, comment.author_id in followed) for comment in found]
     ids = [body["id"] for body in bodies]
     counts = comments.like_counts(session, ids)
     liked = comments.liked_ids(session, viewer, ids)
-    return [{**body, "likesCount": counts.get(body["id"], 0), "liked": body["id"] in liked} for body in bodies]
+    reported = comments.reported_ids(session, viewer, ids)
+    return [
+        {
+            **body,
+            "likesCount": counts.get(body["id"], 0),
+            "liked": body["id"] in liked,
+            "reported": body["id"] in reported,
+        }
+        for body in bodies
+    ]
 
 
 @router.post("/articles/{slug}/comments", status_code=status.HTTP_201_CREATED)
@@ -152,6 +162,47 @@ def unlike_comment(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, dict[str, Any]]:
     return _set_liked(session, authorization, slug, comment_id, False)
+
+
+@router.post("/articles/{slug}/comments/{comment_id}/reports", status_code=status.HTTP_201_CREATED)
+def report_comment(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> dict[str, dict[str, str]]:
+    # Sıra: kimlik, makale, görülebilen yorum, sahiplik ve makale yazarlığı, neden, tekrar.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    return {"report": {"reason": comments.report(session, article, user, comment_id, body)}}
+
+
+@router.get("/articles/{slug}/comment-reports")
+def list_comment_reports(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, list[dict[str, Any]]]:
+    # Sıra: kimlik, makale, makale yazarlığı. Cevapta şikâyet edeni tanıtan bilgi yoktur.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    reports = comments.open_reports(session, article, user)
+    return {"reports": [{"commentId": comment_id, "reasons": reasons} for comment_id, reasons in reports.items()]}
+
+
+@router.delete("/articles/{slug}/comments/{comment_id}/reports", status_code=status.HTTP_204_NO_CONTENT)
+def close_comment_reports(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> Response:
+    # Sıra: kimlik, makale, yorum, makale yazarlığı.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    comments.close_reports(session, article, user, comment_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/articles/{slug}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
