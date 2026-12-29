@@ -1,13 +1,13 @@
 """article_highlights tablosu
 
-Revision ID: 0039
-Revises: 0038
+Revision ID: 0040
+Revises: 0039
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0039"
-down_revision = "0038"
+revision = "0040"
+down_revision = "0039"
 branch_labels = None
 depends_on = None
 
