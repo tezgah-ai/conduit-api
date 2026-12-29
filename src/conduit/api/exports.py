@@ -7,6 +7,7 @@ from conduit.models.article import Article
 from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
+from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.services.exports import Export
 
 
@@ -88,6 +89,16 @@ def _notification(notification: Notification, actor: str, slug: str | None, titl
     }
 
 
+def _typo_suggestion(suggestion: TypoSuggestion, slug: str, title: str) -> dict[str, Any]:
+    return {
+        "original": suggestion.original,
+        "correction": suggestion.correction,
+        "status": suggestion.status,
+        "createdAt": timestamp(suggestion.created_at),
+        "article": _reference(slug, title),
+    }
+
+
 def _progress(slug: str, title: str, progress: int) -> dict[str, Any]:
     return {**_reference(slug, title), "progress": progress}
 
@@ -128,4 +139,5 @@ def export_response(export: Export) -> dict[str, Any]:
         "lists": [_reading_list(*row) for row in export.lists],
         "articleNotes": [_article_note(*row) for row in export.article_notes],
         "pollVotes": [_poll_vote(*row) for row in export.poll_votes],
+        "typoSuggestions": [_typo_suggestion(*row) for row in export.typo_suggestions],
     }
