@@ -97,6 +97,7 @@ def test_update_strips_username_and_email_but_not_other_fields(client, record_pr
         "bio": "  bio  ",
         "image": "  https://example.com/jake.png  ",
         "hideCovers": False,
+        "links": [],
         "notificationPreferences": dict.fromkeys(
             ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation"), True
         ),

@@ -33,6 +33,7 @@ class Export:
     email: str
     bio: str | None
     image: str | None
+    links: list[dict[str, str]]
     hide_covers: bool
     keep_reading_history: bool
     weekly_reading_goal: int | None
@@ -85,6 +86,7 @@ def collect(session: Session, user: User) -> Export:
         email=user.email,
         bio=user.bio,
         image=user.image,
+        links=user.links,
         hide_covers=user.hide_covers,
         keep_reading_history=user.keep_reading_history,
         weekly_reading_goal=user.weekly_reading_goal,
