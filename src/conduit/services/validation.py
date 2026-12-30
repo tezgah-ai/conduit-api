@@ -224,6 +224,16 @@ def validate_highlight(body: Any) -> tuple[str, int]:
     return text, occurrence
 
 
+def validate_history_setting(body: Any) -> bool:
+    """Gövdedeki `enabled` değeri; yoksa ya da boolean değilse 422 üretir."""
+    value = body.get("enabled") if isinstance(body, dict) else None
+    if value is None:
+        raise ApiError(422, {"enabled": [BLANK]})
+    if not isinstance(value, bool):
+        raise ApiError(422, {"enabled": [INVALID]})
+    return value
+
+
 def parse_id(value: str) -> int | None:
     """Adresteki kayıt numarası; rakamlardan oluşmuyorsa ya da hiçbir kaydın olamayacağı kadar büyükse `None`."""
     number = _non_negative_integer(value)

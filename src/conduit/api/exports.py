@@ -110,6 +110,10 @@ def _progress(slug: str, title: str, progress: int) -> dict[str, Any]:
     return {**_reference(slug, title), "progress": progress}
 
 
+def _history_entry(slug: str, title: str, author: str, read_at: datetime) -> dict[str, str]:
+    return {**_reference(slug, title), "readAt": timestamp(read_at)}
+
+
 def _article_note(slug: str, title: str, body: str) -> dict[str, str]:
     return {**_reference(slug, title), "body": body}
 
@@ -144,6 +148,8 @@ def export_response(export: Export) -> dict[str, Any]:
         "blockedUsers": export.blocked_users,
         "notifications": [_notification(*row) for row in export.notifications],
         "readArticles": [_reference(*row) for row in export.read_articles],
+        "readingHistory": [_history_entry(*row) for row in export.reading_history],
+        "keepReadingHistory": export.keep_reading_history,
         "readLaterArticles": [_reference(*row) for row in export.read_later_articles],
         "pinnedArticle": None if pinned is None else _reference(*pinned),
         "readingProgress": [_progress(*row) for row in export.reading_progress],
