@@ -69,6 +69,7 @@ def test_post_article_returns_created_article(client, record_property):
     assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slug)
     _time(article.pop("createdAt"))
     _time(article.pop("updatedAt"))
+    assert type(article.pop("id")) is int
     assert article == {
         **ARTICLE,
         "draft": False,
