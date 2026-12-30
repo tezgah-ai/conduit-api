@@ -1,5 +1,6 @@
 """Kullanıcının kendi verilerini dışa aktarması."""
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import Row
 from sqlalchemy.orm import Session
@@ -12,7 +13,7 @@ from conduit.models.comment import Comment
 from conduit.models.notification import Notification
 from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
-from conduit.repositories import announcements, article_versions, articles, exports, users
+from conduit.repositories import announcements, article_versions, articles, exports, reading_history, users
 
 
 @dataclass
@@ -24,6 +25,7 @@ class Export:
     bio: str | None
     image: str | None
     hide_covers: bool
+    keep_reading_history: bool
     notification_preferences: dict[str, bool]
     articles: list[Article]
     # Makale `id`si başına eski sürümler, en yeni önce; sürümü olmayan makale yoktur.
@@ -39,6 +41,8 @@ class Export:
     blocked_users: list[str]
     notifications: list[Row[tuple[Notification, str, str | None, str | None]]]
     read_articles: list[Row[tuple[str, str]]]
+    # `(slug, title, username, read_at)`, son okunan önce.
+    reading_history: list[Row[tuple[str, str, str, datetime]]]
     read_later_articles: list[Row[tuple[str, str]]]
     pinned_article: Row[tuple[str, str]] | None
     reading_progress: list[Row[tuple[str, str, int]]]
@@ -70,6 +74,7 @@ def collect(session: Session, user: User) -> Export:
         bio=user.bio,
         image=user.image,
         hide_covers=user.hide_covers,
+        keep_reading_history=user.keep_reading_history,
         notification_preferences=user.notification_preferences,
         articles=exports.articles(session, user_id),
         versions=versions,
@@ -84,6 +89,7 @@ def collect(session: Session, user: User) -> Export:
         blocked_users=exports.blocked_users(session, user_id),
         notifications=exports.notifications(session, user_id),
         read_articles=exports.read_articles(session, user_id),
+        reading_history=reading_history.find(session, user_id),
         read_later_articles=exports.read_later_articles(session, user_id),
         pinned_article=exports.pinned_article(session, user_id),
         reading_progress=exports.reading_progress(session, user_id),

@@ -81,7 +81,8 @@ def _rss(source: _Source) -> Response:
     channel = ET.SubElement(root, "channel")
     _add(channel, "title", title)
     _add(channel, "link", link)
-    _add(channel, "description", description)
+    # Öğe açıklaması gibi HTML sayılır; tırnaklar yazıldığı gibi kalır.
+    _add(channel, "description", html.escape(description, quote=False))
     for article in found:
         # Yazar ayrı sorguda okunur; arada hesabı silinen yazarın makalesi de silinmiştir.
         if article.author is None:
