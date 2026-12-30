@@ -27,7 +27,12 @@ def list_history(
     found, total = reading_history.find_page(session, user, limit, offset)
     history = [
         {
-            "article": {"slug": row.slug, "title": row.title, "author": {"username": row.username}},
+            "article": {
+                "slug": row.slug,
+                "title": row.title,
+                "author": {"username": row.username},
+                "contentWarning": row.content_warning,
+            },
             "readAt": timestamp(row.read_at),
         }
         for row in found

@@ -23,13 +23,13 @@ def save(session: Session, user_id: int, article_id: int) -> None:
 
 def find(
     session: Session, user_id: int, limit: int | None = None, offset: int = 0
-) -> list[Row[tuple[str, str, str, datetime]]]:
-    """Silinmemiş makalelerin `(slug, title, username, read_at)` değerleri, son okunan önce.
+) -> list[Row[tuple[str, str, str, datetime, str | None]]]:
+    """Silinmemiş makalelerin `(slug, title, username, read_at, content_warning)` değerleri, son okunan önce.
 
     `username` makalenin yazarıdır; `limit` `None` ise bütün kayıtlar döner.
     """
     query = (
-        select(Article.slug, Article.title, User.username, ReadingHistory.read_at)
+        select(Article.slug, Article.title, User.username, ReadingHistory.read_at, Article.content_warning)
         .join(ReadingHistory, ReadingHistory.article_id == Article.id)
         .join(User, User.id == Article.author_id)
         .where(ReadingHistory.user_id == user_id, Article.deleted_at.is_(None))

@@ -41,8 +41,8 @@ class Export:
     blocked_users: list[str]
     notifications: list[Row[tuple[Notification, str, str | None, str | None]]]
     read_articles: list[Row[tuple[str, str]]]
-    # `(slug, title, username, read_at)`, son okunan önce.
-    reading_history: list[Row[tuple[str, str, str, datetime]]]
+    # `(slug, title, username, read_at, content_warning)`, son okunan önce.
+    reading_history: list[Row[tuple[str, str, str, datetime, str | None]]]
     read_later_articles: list[Row[tuple[str, str]]]
     pinned_article: Row[tuple[str, str]] | None
     reading_progress: list[Row[tuple[str, str, int]]]

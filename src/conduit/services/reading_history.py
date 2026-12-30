@@ -11,7 +11,7 @@ from conduit.services.validation import validate_history_setting, validate_pagin
 
 def find_page(
     session: Session, user: User, limit: str | None, offset: str | None
-) -> tuple[list[Row[tuple[str, str, str, datetime]]], int]:
+) -> tuple[list[Row[tuple[str, str, str, datetime, str | None]]], int]:
     """`user`ın geçmişinin istenen sayfası ve toplam kayıt sayısı; silinmiş makaleler sayılmaz."""
     page_limit, page_offset = validate_pagination(limit, offset)
     found = reading_history.find(session, user.id, page_limit, page_offset)
