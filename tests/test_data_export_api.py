@@ -41,11 +41,8 @@ FIELDS = {
     "readingHistory",
     "keepReadingHistory",
     "recommendations",
-<<<<<<< HEAD
-    "links",
-=======
     "weeklyReadingGoal",
->>>>>>> origin/main
+    "links",
 }
 LISTS = (
     "links",
