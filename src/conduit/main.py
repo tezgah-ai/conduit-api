@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from conduit.api import (
     announcements,
+    article_reactions,
     article_recommendations,
     articles,
     comments,
@@ -33,6 +34,7 @@ app.include_router(users.router, prefix=API_PREFIX)
 app.include_router(reading_lists.router, prefix=API_PREFIX)
 app.include_router(articles.router, prefix=API_PREFIX)
 app.include_router(article_recommendations.router, prefix=API_PREFIX)
+app.include_router(article_reactions.router, prefix=API_PREFIX)
 app.include_router(reading_history.router, prefix=API_PREFIX)
 app.include_router(polls.router, prefix=API_PREFIX)
 app.include_router(share_links.router, prefix=API_PREFIX)

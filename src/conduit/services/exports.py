@@ -43,6 +43,8 @@ class Export:
     liked_comments: list[Row[tuple[int, str, str]]]
     comment_reports: list[Row[tuple[int, str, str, str]]]
     favorites: list[Row[tuple[str, str]]]
+    # `(type, slug, title)`.
+    reactions: list[Row[tuple[str, str, str]]]
     following: list[str]
     followers: list[str]
     followed_tags: list[str]
@@ -93,6 +95,7 @@ def collect(session: Session, user: User) -> Export:
         liked_comments=exports.liked_comments(session, user_id),
         comment_reports=exports.comment_reports(session, user_id),
         favorites=exports.favorites(session, user_id),
+        reactions=exports.reactions(session, user_id),
         following=exports.following(session, user_id),
         followers=exports.followers(session, user_id),
         followed_tags=exports.followed_tags(session, user_id),
