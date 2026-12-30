@@ -4,7 +4,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from conduit.models import Base
 
 # Açılıp kapatılabilen bildirim türleri; her birinin `notify_<tür>` sütunu vardır.
-NOTIFICATION_TYPES = ("follow", "comment", "reply", "mention", "favorite", "article")
+NOTIFICATION_TYPES = ("follow", "comment", "reply", "mention", "favorite", "article", "announcement")
 
 
 class User(Base):
@@ -23,6 +23,7 @@ class User(Base):
     notify_mention: Mapped[bool] = mapped_column(default=True, server_default=true())
     notify_favorite: Mapped[bool] = mapped_column(default=True, server_default=true())
     notify_article: Mapped[bool] = mapped_column(default=True, server_default=true())
+    notify_announcement: Mapped[bool] = mapped_column(default=True, server_default=true())
 
     @property
     def notification_preferences(self) -> dict[str, bool]:

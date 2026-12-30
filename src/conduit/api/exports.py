@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from conduit.api.formats import timestamp
+from conduit.models.announcement import Announcement
 from conduit.models.article import Article
 from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
@@ -100,6 +101,10 @@ def _typo_suggestion(suggestion: TypoSuggestion, slug: str, title: str) -> dict[
     }
 
 
+def _announcement(announcement: Announcement) -> dict[str, str]:
+    return {"body": announcement.body, "createdAt": timestamp(announcement.created_at)}
+
+
 def _progress(slug: str, title: str, progress: int) -> dict[str, Any]:
     return {**_reference(slug, title), "progress": progress}
 
@@ -146,4 +151,5 @@ def export_response(export: Export) -> dict[str, Any]:
         "highlights": [_highlight(*row) for row in export.highlights],
         "pollVotes": [_poll_vote(*row) for row in export.poll_votes],
         "typoSuggestions": [_typo_suggestion(*row) for row in export.typo_suggestions],
+        "announcements": [_announcement(item) for item in export.announcements],
     }

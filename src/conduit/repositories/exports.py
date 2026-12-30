@@ -26,7 +26,7 @@ from conduit.models.tag_follow import TagFollow
 from conduit.models.tag_mute import TagMute
 from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
-from conduit.repositories.notifications import of_visible_article
+from conduit.repositories.notifications import visible
 
 
 def articles(session: Session, user_id: int) -> list[Article]:
@@ -263,7 +263,7 @@ def notifications(session: Session, user_id: int) -> list[Row[tuple[Notification
         select(Notification, User.username, Article.slug, Article.title)
         .join(Notification.actor)
         .outerjoin(Notification.article)
-        .where(Notification.recipient_id == user_id, of_visible_article())
+        .where(Notification.recipient_id == user_id, visible())
         .order_by(Notification.created_at, Notification.id)
     )
     return list(session.execute(query))

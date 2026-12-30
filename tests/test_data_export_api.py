@@ -2,7 +2,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import event, select, update
+from sqlalchemy import event, select, text, update
 
 from conduit.models.article import Article
 from conduit.models.comment import Comment
@@ -37,8 +37,10 @@ FIELDS = {
     "pollVotes",
     "typoSuggestions",
     "highlights",
+    "announcements",
 }
 LISTS = (
+    "announcements",
     "highlights",
     "pollVotes",
     "lists",
@@ -108,6 +110,23 @@ def _read(client, headers, slug):
 
 def _pin(client, headers, slug):
     assert client.post(f"/api/articles/{slug}/pin", headers=headers).status_code == 200
+
+
+def _age(connection, duration):
+    """Veritabanındaki bütün zamanları `duration` kadar geçmişe alır; test gerçek zamanı beklemez.
+
+    Tablo ve sütun adlarını veritabanından okur. Değişiklik testin sonunda geri alınır.
+    """
+    query = text(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND data_type = 'timestamp with time zone'"
+    )
+    tables: dict[str, list[str]] = {}
+    for table, column in connection.execute(query):
+        tables.setdefault(table, []).append(column)
+    for table, columns in tables.items():
+        changes = ", ".join(f'"{column}" = "{column}" - :duration' for column in columns)
+        connection.execute(text(f'UPDATE "{table}" SET {changes}'), {"duration": duration})
 
 
 def _export(client, headers):
@@ -486,6 +505,10 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         # Engel takipleri kaldırdığı için engellenen ayrı bir kullanıcıdır.
         _register(client, f"blocked{number}")
         _block(client, headers, f"blocked{number}")
+        announcement = {"announcement": {"body": f"duyuru {number}"}}
+        assert client.post("/api/announcements", headers=headers, json=announcement).status_code == 201
+        # 24 saatlik sınır: sonraki turda yeniden duyuru yayımlanabilsin.
+        _age(connection, timedelta(hours=25))
 
     def measure():
         statements = []

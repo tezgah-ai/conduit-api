@@ -1,8 +1,10 @@
-from sqlalchemy import ColumnElement, delete, false, func, literal, select, union, update
+from sqlalchemy import ColumnElement, and_, delete, exists, false, func, literal, select, union, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from conduit.models.announcement import Announcement
 from conduit.models.article import Article
+from conduit.models.block import Block
 from conduit.models.follow import Follow
 from conduit.models.notification import Notification
 from conduit.models.series_follow import SeriesFollow
@@ -61,6 +63,38 @@ def add_for_followers(session: Session, article_ids: list[int]) -> None:
     session.execute(insert(Notification).from_select(columns, rows).on_conflict_do_nothing())
 
 
+def add_for_announcement(session: Session, announcement: Announcement) -> None:
+    """Yazarın `announcement` türü açık takipçilerine bildirim yazar; tek sorgu.
+
+    Alıcılar transaction sonuna kadar silinemez: hesabı aynı anda silinen takipçi beklenir ve atlanır.
+    Commit etmez: yayımlamayla aynı transaction'dadır.
+    """
+    rows = (
+        select(
+            Follow.follower_id,
+            literal(announcement.author_id),
+            literal("announcement"),
+            literal(announcement.id),
+            literal(announcement.created_at, Notification.created_at.type),
+            false(),
+        )
+        .join(User, User.id == Follow.follower_id)
+        .where(
+            Follow.followed_id == announcement.author_id,
+            Follow.follower_id != announcement.author_id,
+            User.notify_announcement.is_(True),
+        )
+        .with_for_update(read=True, key_share=True, of=User)
+    )
+    columns = ["recipient_id", "actor_id", "type", "announcement_id", "created_at", "read"]
+    session.execute(insert(Notification).from_select(columns, rows))
+
+
+def remove_announcement(session: Session, announcement_id: int) -> None:
+    """Commit etmez."""
+    session.execute(delete(Notification).where(Notification.announcement_id == announcement_id))
+
+
 def remove_follow(session: Session, recipient_id: int, actor_id: int) -> None:
     """Commit etmez."""
     session.execute(
@@ -88,16 +122,29 @@ def of_visible_article() -> ColumnElement[bool]:
     return ~Notification.article.has(Article.deleted_at.is_not(None))
 
 
+def not_hidden_by_block() -> ColumnElement[bool]:
+    """Yazarın engellediği alıcının duyuru bildirimi engel sürerken görünmez."""
+    blocked = exists().where(Block.blocker_id == Notification.actor_id, Block.blocked_id == Notification.recipient_id)
+    return ~and_(Notification.type == "announcement", blocked)
+
+
+def visible() -> ColumnElement[bool]:
+    """Alıcıya gösterilen, sayılan ve okunmuş yapılabilen bildirim."""
+    return and_(of_visible_article(), not_hidden_by_block())
+
+
 def find_by_recipient(session: Session, recipient_id: int, limit: int, offset: int) -> list[Notification]:
     """Kullanıcının bildirimlerinin en yeniden eskiye istenen dilimi."""
     query = (
         select(Notification)
-        .where(Notification.recipient_id == recipient_id, of_visible_article())
+        .where(Notification.recipient_id == recipient_id, visible())
         # Öneri aynı sorguda okunur: arada silinen öneri cevap bildirimini metinsiz bırakmaz.
         .options(
             selectinload(Notification.actor),
             selectinload(Notification.article),
             joinedload(Notification.suggestion),
+            # Duyuru da aynı sorguda okunur: arada silinen duyuru bildirimini metinsiz bırakmaz.
+            joinedload(Notification.announcement),
         )
         .order_by(Notification.created_at.desc(), Notification.id.desc())
         .limit(limit)
@@ -109,7 +156,7 @@ def find_by_recipient(session: Session, recipient_id: int, limit: int, offset: i
 def counts(session: Session, recipient_id: int) -> tuple[int, int]:
     """`(toplam, okunmamış)`; tek sorgu."""
     query = select(func.count(), func.count().filter(Notification.read.is_(False))).where(
-        Notification.recipient_id == recipient_id, of_visible_article()
+        Notification.recipient_id == recipient_id, visible()
     )
     total, unread = session.execute(query).one()
     return total, unread
@@ -118,7 +165,7 @@ def counts(session: Session, recipient_id: int) -> tuple[int, int]:
 def mark_all_read(session: Session, recipient_id: int) -> None:
     session.execute(
         update(Notification)
-        .where(Notification.recipient_id == recipient_id, Notification.read.is_(False), of_visible_article())
+        .where(Notification.recipient_id == recipient_id, Notification.read.is_(False), visible())
         .values(read=True)
     )
     session.commit()

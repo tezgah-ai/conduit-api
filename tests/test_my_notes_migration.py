@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from conduit.core.config import database_url
 from conduit.core.database import get_session
+from conduit.core.security import hash_password
 from conduit.main import app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,10 +65,20 @@ def engine(scratch) -> Iterator[Engine]:
         scratch_engine.dispose()
 
 
-def _register(client, username):
-    user = {"username": username, "email": f"{username}@jake.jake", "password": "jakejake"}
-    response = client.post("/api/users", json={"user": user})
-    assert response.status_code == 201
+def _add_user(engine: Engine, username: str) -> None:
+    """Kullanıcıyı eski schema'nın kolonlarıyla yazar; güncel uygulama sonradan eklenen kolonları da bekler."""
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO users (username, email, password_hash) VALUES (:username, :email, :password_hash)"),
+            {"username": username, "email": f"{username}@jake.jake", "password_hash": hash_password("jakejake")},
+        )
+
+
+def _login(client, username):
+    """Güncel schema'da giriş yapar ve `Authorization` header'ını döner."""
+    user = {"email": f"{username}@jake.jake", "password": "jakejake"}
+    response = client.post("/api/users/login", json={"user": user})
+    assert response.status_code == 200
     return {"Authorization": f"Token {response.json()['user']['token']}"}
 
 
@@ -111,9 +122,8 @@ def _db_now(engine: Engine):
 def test_migration_adds_required_time_with_zone_and_fills_existing_notes(scratch, engine, record_property):
     record_property("wi", "add-my-notes-page#1.1")
     _upgrade(scratch, BEFORE_NOTE_TIME)
-    client = TestClient(app)
-    _register(client, "writer")
-    _register(client, "reader")
+    _add_user(engine, "writer")
+    _add_user(engine, "reader")
     first, second = _create(engine, "writer", "ilk"), _create(engine, "writer", "ikinci")
     _old_note(engine, "reader", first, "eski not")
 
@@ -142,14 +152,15 @@ def test_migration_adds_required_time_with_zone_and_fills_existing_notes(scratch
 def test_note_written_before_migration_stays_below_a_later_save(scratch, engine, record_property):
     record_property("wi", "add-my-notes-page#1.6")
     _upgrade(scratch, BEFORE_NOTE_TIME)
-    client = TestClient(app)
-    _register(client, "writer")
-    reader = _register(client, "reader")
+    _add_user(engine, "writer")
+    _add_user(engine, "reader")
     # Eski not büyük `id`'li yazıdadır: eşit zamanlarda üstte kalırdı.
     new, old = _create(engine, "writer", "yeni"), _create(engine, "writer", "eski")
     _old_note(engine, "reader", old, "eski not")
 
     _upgrade(scratch, "head")
+    client = TestClient(app)
+    reader = _login(client, "reader")
     response = client.put(f"/api/articles/{new}/note", headers=reader, json={"note": {"body": "yeni not"}})
     assert response.status_code == 200
 
