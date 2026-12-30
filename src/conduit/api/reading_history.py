@@ -1,13 +1,15 @@
 """Okuma geçmişi: yalnızca isteği yapanın kayıtları."""
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, Response, status
 from sqlalchemy.orm import Session
 
 from conduit.api.formats import timestamp
+from conduit.core.clock import get_now
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
-from conduit.services import reading_history, users
+from conduit.services import reading_history, reading_summary, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -31,6 +33,17 @@ def list_history(
         for row in found
     ]
     return {"history": history, "historyCount": total, "enabled": enabled}
+
+
+@router.get("/user/reading-summary")
+def get_reading_summary(
+    session: Annotated[Session, Depends(get_session)],
+    now: Annotated[datetime, Depends(get_now)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    user = users.authenticate(session, authorization)
+    enabled = user.keep_reading_history
+    return {"weeks": reading_summary.weekly(session, user, now), "enabled": enabled}
 
 
 @router.put("/user/history")

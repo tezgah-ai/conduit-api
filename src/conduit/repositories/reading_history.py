@@ -40,6 +40,20 @@ def find(
     return list(session.execute(query))
 
 
+def find_since(session: Session, user_id: int, since: datetime) -> list[Row[tuple[datetime, list[str], str]]]:
+    """`since` anından beri okunan silinmemiş makalelerin `(read_at, tag_list, username)` değerleri.
+
+    Tek sorgudur: okuma sırasında silinen makale ya da yazar sonucu yarım bırakamaz.
+    """
+    query = (
+        select(ReadingHistory.read_at, Article.tag_list, User.username)
+        .join(Article, Article.id == ReadingHistory.article_id)
+        .join(User, User.id == Article.author_id)
+        .where(ReadingHistory.user_id == user_id, ReadingHistory.read_at >= since, Article.deleted_at.is_(None))
+    )
+    return list(session.execute(query))
+
+
 def count(session: Session, user_id: int) -> int:
     """Silinmemiş makalelerin kayıt sayısı."""
     query = (
