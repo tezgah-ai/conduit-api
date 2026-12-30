@@ -12,7 +12,7 @@ FORBIDDEN = {"errors": {"announcement": ["forbidden"]}}
 BLANK = {"errors": {"body": ["can't be blank"]}}
 INVALID = {"errors": {"body": ["is invalid"]}}
 TOO_LONG = {"errors": {"body": ["is too long (maximum is 280 characters)"]}}
-TYPES = ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation")
+TYPES = ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation", "goal")
 ALL_ON = dict.fromkeys(TYPES, True)
 
 

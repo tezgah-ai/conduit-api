@@ -153,7 +153,8 @@ def test_register_returns_user_without_password(client, record_property):
         "hideCovers": False,
         "links": [],
         "notificationPreferences": dict.fromkeys(
-            ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation"), True
+            ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation", "goal"),
+            True,
         ),
     }
     assert len(token.split(".")) == 3

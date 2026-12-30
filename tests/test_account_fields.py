@@ -99,7 +99,8 @@ def test_update_strips_username_and_email_but_not_other_fields(client, record_pr
         "hideCovers": False,
         "links": [],
         "notificationPreferences": dict.fromkeys(
-            ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation"), True
+            ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation", "goal"),
+            True,
         ),
     }
     assert _profile(client, headers) == expected
