@@ -46,6 +46,7 @@ def _article(article: Article, versions: list[ArticleVersion], poll: tuple[str, 
         "title": article.title,
         "description": article.description,
         "body": article.body,
+        "sources": article.sources,
         "tagList": article.tag_list,
         "series": article.series,
         "draft": article.draft,
@@ -107,6 +108,10 @@ def _article_note(slug: str, title: str, body: str) -> dict[str, str]:
     return {**_reference(slug, title), "body": body}
 
 
+def _highlight(slug: str, title: str, text: str) -> dict[str, str]:
+    return {**_reference(slug, title), "text": text}
+
+
 def _reading_list(name: str, articles: list[tuple[str, str]]) -> dict[str, Any]:
     return {"name": name, "articles": [_reference(*row) for row in articles]}
 
@@ -138,6 +143,7 @@ def export_response(export: Export) -> dict[str, Any]:
         "readingProgress": [_progress(*row) for row in export.reading_progress],
         "lists": [_reading_list(*row) for row in export.lists],
         "articleNotes": [_article_note(*row) for row in export.article_notes],
+        "highlights": [_highlight(*row) for row in export.highlights],
         "pollVotes": [_poll_vote(*row) for row in export.poll_votes],
         "typoSuggestions": [_typo_suggestion(*row) for row in export.typo_suggestions],
     }

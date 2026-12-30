@@ -71,11 +71,23 @@ def _register(client, username):
     return {"Authorization": f"Token {response.json()['user']['token']}"}
 
 
-def _create(client, headers, title):
-    article = {"title": title, "description": "d", "body": "b"}
-    response = client.post("/api/articles", headers=headers, json={"article": article})
-    assert response.status_code == 201
-    return response.json()["article"]["slug"]
+def _create(engine: Engine, username: str, title: str) -> str:
+    """Makaleyi eski schema'nın kolonlarıyla yazar; güncel uygulama sonradan eklenen kolonları da bekler."""
+    with engine.begin() as conn:
+        article_id = conn.execute(
+            text(
+                "INSERT INTO articles "
+                "(slug, title, description, body, tag_list, draft, author_id, created_at, updated_at) "
+                "SELECT :title, :title, 'd', 'b', '{}', false, users.id, now(), now() FROM users "
+                "WHERE users.username = :username RETURNING id"
+            ),
+            {"username": username, "title": title},
+        ).scalar_one()
+        conn.execute(
+            text("INSERT INTO article_slugs (slug, article_id) VALUES (:slug, :article_id)"),
+            {"slug": title, "article_id": article_id},
+        )
+    return title
 
 
 def _old_note(engine: Engine, username: str, slug: str, body: str) -> None:
@@ -100,9 +112,9 @@ def test_migration_adds_required_time_with_zone_and_fills_existing_notes(scratch
     record_property("wi", "add-my-notes-page#1.1")
     _upgrade(scratch, BEFORE_NOTE_TIME)
     client = TestClient(app)
-    writer = _register(client, "writer")
+    _register(client, "writer")
     _register(client, "reader")
-    first, second = _create(client, writer, "ilk"), _create(client, writer, "ikinci")
+    first, second = _create(engine, "writer", "ilk"), _create(engine, "writer", "ikinci")
     _old_note(engine, "reader", first, "eski not")
 
     before = _db_now(engine)
@@ -131,10 +143,10 @@ def test_note_written_before_migration_stays_below_a_later_save(scratch, engine,
     record_property("wi", "add-my-notes-page#1.6")
     _upgrade(scratch, BEFORE_NOTE_TIME)
     client = TestClient(app)
-    writer = _register(client, "writer")
+    _register(client, "writer")
     reader = _register(client, "reader")
     # Eski not büyük `id`'li yazıdadır: eşit zamanlarda üstte kalırdı.
-    new, old = _create(client, writer, "yeni"), _create(client, writer, "eski")
+    new, old = _create(engine, "writer", "yeni"), _create(engine, "writer", "eski")
     _old_note(engine, "reader", old, "eski not")
 
     _upgrade(scratch, "head")
