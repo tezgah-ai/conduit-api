@@ -39,7 +39,7 @@ def test_feed_items_match_single_article_without_body(client, record_property):
 
     body = _feed(client, reader)
 
-    expected = {key: value for key, value in single.items() if key not in ("body", "sources")}
+    expected = {key: value for key, value in single.items() if key not in ("body", "sources", "id")}
     assert body == {"articles": [expected], "articlesCount": 1}
     assert body["articles"][0]["author"]["following"] is True
     assert body["articles"][0]["favorited"] is True

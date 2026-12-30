@@ -117,6 +117,7 @@ def test_list_items_are_article_summaries(client, record_property):
     _save(client, slug, reader)
     single = client.get(f"/api/articles/{slug}", headers=reader).json()["article"]
     del single["body"], single["sources"]
+    single.pop("id", None)  # `id` yalnızca tek makale cevabındadır
 
     response = client.get(PATH, headers=reader)
 
