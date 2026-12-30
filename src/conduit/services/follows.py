@@ -7,6 +7,8 @@ from conduit.models.user import User
 from conduit.repositories import articles, blocks, follows, users
 from conduit.services import notifications
 
+COMMON_FOLLOWER_NAMES = 3
+
 
 def follow(session: Session, follower: User, followed: User) -> None:
     """Tekrarlanabilir; kullanıcının kendini takibi kaydedilmez. İkisinden biri ötekini engelliyorsa 403."""
@@ -34,6 +36,16 @@ def unfollow(session: Session, follower: User, followed: User) -> None:
 
 def followers_count(session: Session, user: User) -> int:
     return follows.count_followers(session, user.id)
+
+
+def common_followers(session: Session, viewer: User | None, user: User) -> tuple[int, list[str]]:
+    """`viewer`ın takip ettiklerinden `user`ı takip edenlerin sayısı ve ilk adları.
+
+    Oturum yoksa (`None`) ya da kendi profiliyse boş.
+    """
+    if viewer is None or viewer.id == user.id:
+        return 0, []
+    return follows.common_followers(session, viewer.id, user.id, COMMON_FOLLOWER_NAMES)
 
 
 def following_ids(session: Session, viewer: User | None, user_ids: Iterable[int]) -> set[int]:

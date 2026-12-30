@@ -41,6 +41,8 @@ def _expected(username, blocking, following=False, followers_count=0):
         "following": following,
         "followersCount": followers_count,
         "blocking": blocking,
+        # Bu dosyada `_expected` ile karşılaştırılan isteklerde ortak takipçi oluşmaz.
+        "commonFollowers": {"count": 0, "usernames": []},
     }
 
 
