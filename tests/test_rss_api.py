@@ -269,7 +269,58 @@ def test_text_is_plain_xml_text_and_description_is_also_html_escaped(client, rec
 
 
 @pytest.mark.parametrize(
-    "forbidden", ["\x01", "\x08", "\x0b", "\x0c", "\x1f", "\ufffe", "\uffff"], ids=lambda c: f"U+{ord(c):04X}"
+    "name",
+    ["<img src=x onerror=alert(1)>", "<b>gezi</b> &amp; not", "a > b & c &lt;", "<a href=\"x\">'y'</a>"],
+    ids=["html", "html-and-entity", "bare-characters-and-entity", "html-with-quotes"],
+)
+def test_channel_description_is_html_escaped_and_title_is_not(client, record_property, name):
+    record_property("wi", "fix-rss-channel-description#1.1")
+    author = _register(client, name)
+    _create(client, author, "A", tags=[name])
+
+    for path, expected in (
+        (_author_path(name), f"{name} adlı yazarın son yazıları"),
+        (_tag_path(name), f"{name} etiketli son yazılar"),
+    ):
+        channel = _channel(client, path)
+        description = channel.findtext("description")
+
+        assert "<" not in description
+        assert ">" not in description
+        assert html.unescape(description) == expected
+        # Tırnak işaretleri escape edilmez.
+        assert description.count('"') == expected.count('"')
+        assert description.count("'") == expected.count("'")
+        assert channel.findtext("title") == f"Conduit: {name}"
+
+
+def test_channel_description_keeps_quotes_as_written(client, record_property):
+    record_property("wi", "fix-rss-channel-description#1.2")
+    name = "Ankara'da \"kış\""
+    author = _register(client, name)
+    _create(client, author, "A", tags=[name])
+
+    by_author = _channel(client, _author_path(name))
+    by_tag = _channel(client, _tag_path(name))
+
+    assert by_author.findtext("description") == f"{name} adlı yazarın son yazıları"
+    assert by_tag.findtext("description") == f"{name} etiketli son yazılar"
+    assert by_author.findtext("title") == f"Conduit: {name}"
+    assert by_tag.findtext("title") == f"Conduit: {name}"
+
+
+def test_channel_description_of_an_unused_tag_is_html_escaped(client, record_property):
+    record_property("wi", "fix-rss-channel-description#1.2")
+    tag = "<b>x</b>"
+
+    description = _channel(client, _tag_path(tag)).findtext("description")
+
+    assert "<" not in description
+    assert html.unescape(description) == f"{tag} etiketli son yazılar"
+
+
+@pytest.mark.parametrize(
+    "forbidden",["\x01", "\x08", "\x0b", "\x0c", "\x1f", "\ufffe", "\uffff"], ids=lambda c: f"U+{ord(c):04X}"
 )
 def test_characters_forbidden_in_xml_are_removed_from_every_text(client, record_property, forbidden):
     record_property("wi", "add-rss-feeds#1.5")
