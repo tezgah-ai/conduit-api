@@ -75,7 +75,7 @@ def test_list_items_match_single_article_without_body(client, record_property):
 
     body = _list(client)
 
-    expected = {key: value for key, value in created.items() if key not in ("body", "sources")}
+    expected = {key: value for key, value in created.items() if key not in ("body", "sources", "id")}
     assert body == {"articles": [expected], "articlesCount": 1}
 
 
