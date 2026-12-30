@@ -197,7 +197,7 @@ def test_put_user_changes_sent_fields_and_returns_user(client, record_property):
         "image": "https://example.com/jake.png",
         "hideCovers": False,
         "notificationPreferences": dict.fromkeys(
-            ("follow", "comment", "reply", "mention", "favorite", "article", "announcement"), True
+            ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation"), True
         ),
     }
     assert user == expected
