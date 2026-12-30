@@ -143,6 +143,7 @@ def export_response(export: Export) -> dict[str, Any]:
     return {
         "exportedAt": timestamp(datetime.now(UTC)),
         "user": {"username": export.username, "email": export.email, "bio": export.bio, "image": export.image},
+        "links": export.links,
         "hideCovers": export.hide_covers,
         "notificationPreferences": export.notification_preferences,
         "articles": [
