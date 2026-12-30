@@ -167,6 +167,29 @@ def list_notes(
     return {"notes": notes, "notesCount": total}
 
 
+# Yalnızca isteği yapanın sakladığı cümleler.
+@router.get("/user/sentences")
+def list_sentences(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    q: str | None = None,
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    # Kimlik kontrolü parametre doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    found, total = article_highlights.find_page(session, user, q, limit, offset)
+    sentences = [
+        {
+            "text": row.text,
+            "savedAt": timestamp(row.created_at),
+            "article": {"slug": row.slug, "title": row.title, "author": {"username": row.username}},
+        }
+        for row in found
+    ]
+    return {"sentences": sentences, "sentencesCount": total}
+
+
 @router.get("/user/lists/{list_id}/articles")
 def list_reading_list_articles(
     list_id: str,
