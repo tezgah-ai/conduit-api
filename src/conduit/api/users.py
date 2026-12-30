@@ -20,6 +20,7 @@ def _user_response(user: User) -> dict[str, dict[str, Any]]:
             "email": user.email,
             "bio": user.bio,
             "image": user.image,
+            "links": user.links,
             "hideCovers": user.hide_covers,
             "notificationPreferences": user.notification_preferences,
             "token": create_token(user.id),

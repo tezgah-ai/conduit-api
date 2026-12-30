@@ -35,6 +35,8 @@ MAX_ANNOUNCEMENT_LENGTH = 280
 MAX_RECOMMENDATION_NOTE_LENGTH = 280
 # PostgreSQL `integer` birincil anahtarın en büyük değeri.
 MAX_ID = 2**31 - 1
+# Haftalık okuma hedefinin en büyük değeri.
+MAX_READING_GOAL = 100
 
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
@@ -61,6 +63,10 @@ MAX_OPTIONS = 5
 MAX_SOURCES = 10
 # Kaynak alanlarının hata adı ve kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 SOURCE_FIELDS = {"name": ("sourceName", 200), "url": ("sourceUrl", 2000)}
+# Profildeki en fazla adres sayısı.
+MAX_LINKS = 5
+# Profil adresi alanlarının hata adı ve kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+LINK_FIELDS = {"name": ("linkName", 50), "url": ("linkUrl", 2000)}
 # PostgreSQL `LIMIT` ve `OFFSET` için en büyük değer (bigint).
 MAX_BIGINT = 2**63 - 1
 # ISO 8601 tarih-saat; saat dilimi (`Z` ya da `±HH:mm`) zorunludur.
@@ -237,6 +243,17 @@ def validate_history_setting(body: Any) -> bool:
     return value
 
 
+def validate_reading_goal(body: Any) -> int:
+    """Gövdedeki `goal` değeri; yoksa ya da 1 ile 100 arasında bir tam sayı değilse 422 üretir."""
+    value = body.get("goal") if isinstance(body, dict) else None
+    if value is None:
+        raise ApiError(422, {"goal": [BLANK]})
+    # `bool`, `int`in alt sınıfıdır; `true` sayı sayılmaz.
+    if type(value) is not int or not 1 <= value <= MAX_READING_GOAL:
+        raise ApiError(422, {"goal": [INVALID]})
+    return value
+
+
 def parse_id(value: str) -> int | None:
     """Adresteki kayıt numarası; rakamlardan oluşmuyorsa ya da hiçbir kaydın olamayacağı kadar büyükse `None`."""
     number = _non_negative_integer(value)
@@ -261,15 +278,16 @@ def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool =
     return values
 
 
-def validate_user_update(body: Any) -> dict[str, str | bool | None]:
+def validate_user_update(body: Any) -> dict[str, Any]:
     """Yalnızca gönderilen alanları döner; hatalı alan varsa 422 üretir.
 
     `bio` ve `image` için boş string ve `null` değeri `None` olur. `hideCovers`, `hide_covers` adıyla döner.
     `notificationPreferences` içinde gönderilen türler `notify_<tür>` adıyla döner; bilinmeyen anahtarlar atlanır.
+    `links` kenar boşluğu atılmış `{name, url}` listesidir.
     """
     user = _object(body, "user")
 
-    fields: dict[str, str | bool | None] = {}
+    fields: dict[str, Any] = {}
     errors: dict[str, list[str]] = {}
     for field in ("email", "username", "password"):
         if field not in user:
@@ -303,6 +321,12 @@ def validate_user_update(body: Any) -> dict[str, str | bool | None]:
             fields.update({f"notify_{kind}": enabled for kind, enabled in sent.items()})
         else:
             errors["notificationPreferences"] = [INVALID]
+    if "links" in user:
+        links, link_errors = _web_links(user["links"], "links", LINK_FIELDS, MAX_LINKS)
+        if link_errors:
+            errors.update(link_errors)
+        else:
+            fields["links"] = links
     if errors:
         raise ApiError(422, errors)
     return fields
@@ -321,20 +345,23 @@ def _is_web_address(value: str) -> bool:
         return False
 
 
-def _sources(value: Any) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
-    """Kenar boşluğu atılmış kaynaklar ve hatalar; her hata alanı için ilk hata bildirilir.
+def _web_links(
+    value: Any, list_key: str, fields: dict[str, tuple[str, int]], max_items: int
+) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
+    """Kenar boşluğu atılmış `{name, url}` listesi ve hatalar; her hata alanı için ilk hata bildirilir.
 
-    Bilinmeyen anahtarlar atlanır. Hata varsa kaynak listesi kullanılmaz.
+    `list_key` listenin hata adı, `fields` öğe alanlarının hata adı ve uzunluk sınırıdır. Bilinmeyen anahtarlar
+    atlanır. Hata varsa dönen liste kullanılmaz.
     """
     if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
-        return [], {"sources": [INVALID]}
-    if len(value) > MAX_SOURCES:
-        return [], {"sources": [f"can't have more than {MAX_SOURCES} items"]}
-    sources: list[dict[str, str]] = []
+        return [], {list_key: [INVALID]}
+    if len(value) > max_items:
+        return [], {list_key: [f"can't have more than {max_items} items"]}
+    links: list[dict[str, str]] = []
     errors: dict[str, list[str]] = {}
     for item in value:
-        source: dict[str, str] = {}
-        for field, (key, max_length) in SOURCE_FIELDS.items():
+        link: dict[str, str] = {}
+        for field, (key, max_length) in fields.items():
             text = item.get(field)
             text = text.strip() if isinstance(text, str) else text
             error = _required_error(field, text)
@@ -345,9 +372,9 @@ def _sources(value: Any) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
             if error:
                 errors.setdefault(key, [error])
             else:
-                source[field] = text
-        sources.append(source)
-    return sources, errors
+                link[field] = text
+        links.append(link)
+    return links, errors
 
 
 def _article_fields(article: dict[str, Any], required: tuple[str, ...], published: bool = False) -> dict[str, Any]:
@@ -406,7 +433,7 @@ def _article_fields(article: dict[str, Any], required: tuple[str, ...], publishe
             else:
                 fields["contentWarning"] = warning or None
     if "sources" in article:
-        sources, source_errors = _sources(article["sources"])
+        sources, source_errors = _web_links(article["sources"], "sources", SOURCE_FIELDS, MAX_SOURCES)
         if source_errors:
             errors.update(source_errors)
         else:

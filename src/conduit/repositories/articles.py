@@ -343,6 +343,30 @@ def tags_by_usage(session: Session) -> dict[str, int]:
     return {tag: count for tag, count in session.execute(query)}
 
 
+def find_top_authors_by_tag(
+    session: Session, tag: str, viewer_id: int | None, limit: int
+) -> list[Row[tuple[str, str | None, int]]]:
+    """`tag` etiketli yayımlanmış makalesi en çok olan yazarların `(username, image, sayı)` satırları.
+
+    Sıra sayıya göre çoktan aza, eşitlikte username'e göredir. `viewer_id` kullanıcısının engelledikleri
+    sınırdan önce çıkar. Sayı ve yazar tek ifadede okunur; araya giren bir hesap silme listeyi yarım bırakamaz.
+    """
+    publish_due(session)
+    conditions = [Article.tag_list.contains([tag]), Article.draft.is_(False), Article.deleted_at.is_(None)]
+    if viewer_id is not None:
+        conditions.append(Article.author_id.not_in(select(Block.blocked_id).where(Block.blocker_id == viewer_id)))
+    query = (
+        select(User.username, User.image, func.count())
+        .select_from(Article)
+        .join(User, User.id == Article.author_id)
+        .where(*conditions)
+        .group_by(User.id)
+        .order_by(func.count().desc(), User.username)
+        .limit(limit)
+    )
+    return list(session.execute(query))
+
+
 def count_by_year(session: Session, author_id: int) -> list[tuple[int, int]]:
     """Yazarın yayımlanmış makalelerinin `(yıl, sayı)` değerleri, en yeni yıl önce; yıl Türkiye saatine göredir."""
     publish_due(session)

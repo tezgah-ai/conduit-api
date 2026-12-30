@@ -1,4 +1,5 @@
-from sqlalchemy import Index, Text, false, func, true
+from sqlalchemy import Index, Text, false, func, text, true
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from conduit.models import Base
@@ -16,8 +17,12 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text)
     bio: Mapped[str | None] = mapped_column(Text)
     image: Mapped[str | None] = mapped_column(Text)
+    # Profil adresleri, gösterilme sırasıyla `{name, url}` öğeleri. Liste her güncellemede bütün olarak yazılır.
+    links: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     hide_covers: Mapped[bool] = mapped_column(default=False, server_default=false())
     keep_reading_history: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Haftada okunmak istenen yazı sayısı; hedef yoksa boştur.
+    weekly_reading_goal: Mapped[int | None]
     notify_follow: Mapped[bool] = mapped_column(default=True, server_default=true())
     notify_comment: Mapped[bool] = mapped_column(default=True, server_default=true())
     notify_reply: Mapped[bool] = mapped_column(default=True, server_default=true())

@@ -41,10 +41,18 @@ FIELDS = {
     "readingHistory",
     "keepReadingHistory",
     "recommendations",
+<<<<<<< HEAD
     "reactions",
 }
 LISTS = (
     "reactions",
+=======
+    "weeklyReadingGoal",
+    "links",
+}
+LISTS = (
+    "links",
+>>>>>>> origin/main
     "recommendations",
     "readingHistory",
     "announcements",
@@ -519,6 +527,9 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         _block(client, headers, f"blocked{number}")
         announcement = {"announcement": {"body": f"duyuru {number}"}}
         assert client.post("/api/announcements", headers=headers, json=announcement).status_code == 201
+        # Liste her turda yenisiyle değiştirilir; en çok 5 adres kaydedilebilir.
+        links = [{"name": f"adres {i}", "url": f"https://example.com/{i}"} for i in range(min(number + 1, 5))]
+        assert client.put("/api/user", headers=headers, json={"user": {"links": links}}).status_code == 200
         # 24 saatlik sınır: sonraki turda yeniden duyuru yayımlanabilsin.
         _age(connection, timedelta(hours=25))
 
@@ -544,7 +555,7 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
     many_count, many = measure()
 
     assert few == {**dict.fromkeys(LISTS, 2), "notifications": 6}
-    assert many == {**dict.fromkeys(LISTS, 7), "notifications": 21}
+    assert many == {**dict.fromkeys(LISTS, 7), "notifications": 21, "links": 5}
     assert many_count <= few_count
 
 
