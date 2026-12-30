@@ -4,6 +4,7 @@ Eylemlere bağlı oluşturma ve silme fonksiyonları commit etmez: çağıran, e
 """
 from sqlalchemy.orm import Session
 
+from conduit.models.announcement import Announcement
 from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
@@ -36,6 +37,14 @@ def suggestion_answered(session: Session, article: Article, suggestion: TypoSugg
 def _receives(session: Session, user_id: int, kind: str) -> bool:
     """Kullanıcının `kind` bildirim türü açık mı?"""
     return bool(users.ids_receiving(session, kind, {user_id}))
+
+
+def announced(session: Session, announcement: Announcement) -> None:
+    notifications.add_for_announcement(session, announcement)
+
+
+def announcement_deleted(session: Session, announcement: Announcement) -> None:
+    notifications.remove_announcement(session, announcement.id)
 
 
 def followed(session: Session, follower: User, followed_user: User) -> None:

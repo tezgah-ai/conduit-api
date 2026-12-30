@@ -27,6 +27,8 @@ def _notification(notification: Notification) -> dict[str, Any]:
     }
     if notification.type in ANSWER_TYPES:
         body["suggestion"] = {"original": notification.suggestion.original}
+    if notification.type == "announcement":
+        body["announcement"] = {"body": notification.announcement.body}
     return body
 
 

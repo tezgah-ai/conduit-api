@@ -28,6 +28,8 @@ MAX_SUGGESTION_LENGTH = 1000
 MAX_HIGHLIGHT_LENGTH = 1000
 # Saklanan cümlenin `occurrence` değerinin en büyüğü.
 MAX_OCCURRENCE = 1_000_000
+# Duyurunun kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_ANNOUNCEMENT_LENGTH = 280
 # PostgreSQL `integer` birincil anahtarın en büyük değeri.
 MAX_ID = 2**31 - 1
 
@@ -181,6 +183,18 @@ def validate_note_body(body: Any) -> str:
         error = _required_error("body", value)
     if error is None and len(value) > MAX_NOTE_LENGTH:
         error = f"is too long (maximum is {MAX_NOTE_LENGTH} characters)"
+    if error:
+        raise ApiError(422, {"body": [error]})
+    return value
+
+
+def validate_announcement_body(body: Any) -> str:
+    """Gövdedeki `announcement.body`nin kenar boşluğu atılmış hali; eksik, boş, hatalı ya da çok uzunsa 422 üretir."""
+    value = _object(body, "announcement").get("body")
+    value = value.strip() if isinstance(value, str) else value
+    error = _required_error("body", value)
+    if error is None and len(value) > MAX_ANNOUNCEMENT_LENGTH:
+        error = f"is too long (maximum is {MAX_ANNOUNCEMENT_LENGTH} characters)"
     if error:
         raise ApiError(422, {"body": [error]})
     return value
