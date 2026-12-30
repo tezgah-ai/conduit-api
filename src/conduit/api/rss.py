@@ -49,6 +49,13 @@ def _guid(article: Article) -> str:
     return f"urn:conduit:article:{article.id}"
 
 
+def _summary(article: Article) -> str:
+    """Öğenin açıklaması; içerik uyarısı varsa önünde uyarı yazar."""
+    if article.content_warning is None:
+        return article.description
+    return f"İçerik uyarısı: {article.content_warning} — {article.description}"
+
+
 class _Source(NamedTuple):
     """Bir yazarın ya da etiketin iki biçimde de aynı olan feed bilgileri."""
 
@@ -93,7 +100,7 @@ def _rss(source: _Source) -> Response:
         _add(item, "guid", _guid(article)).set("isPermaLink", "false")
         _add(item, "pubDate", format_datetime(article.created_at.astimezone(UTC), usegmt=True))
         # RSS okuyucusu `description`ı HTML sayar; XML escape'i ayrıca yapılır.
-        _add(item, "description", html.escape(article.description))
+        _add(item, "description", html.escape(_summary(article)))
         _add(item, f"{{{DC_NAMESPACE}}}creator", article.author.username)
     body = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     # Ham `\r`yi XML okuyucusu `\n` yapar; karakter referansı olduğu gibi korunur.
@@ -107,7 +114,7 @@ def _json_feed(source: _Source, kind: str, name: str) -> Response:
             "url": _page_url("article", article.slug),
             # Düz metin alanları yazıldığı gibi verilir; HTML escape edilmez.
             "title": article.title,
-            "content_text": article.description,
+            "content_text": _summary(article),
             "date_published": article.created_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "authors": [{"name": article.author.username}],
         }

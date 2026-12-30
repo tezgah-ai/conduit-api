@@ -42,6 +42,8 @@ MAX_PROGRESS = 100
 MAX_SEARCH_LENGTH = 100
 # Seri adının boşlukları düzenlendikten sonraki en fazla karakter sayısı.
 MAX_SERIES_LENGTH = 100
+# İçerik uyarısının boşlukları düzenlendikten sonraki en fazla karakter sayısı.
+MAX_CONTENT_WARNING_LENGTH = 200
 # Okuma listesi adının kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_LIST_NAME_LENGTH = 50
 # Takip edilebilen etiketin en fazla karakter sayısı.
@@ -336,9 +338,10 @@ def _sources(value: Any) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
 
 
 def _article_fields(article: dict[str, Any], required: tuple[str, ...], published: bool = False) -> dict[str, Any]:
-    """`required` alanlarını ve gönderildiyse `tagList`, `draft`, `publishAt`, `series` ile `sources`u doğrular.
+    """`required` alanlarını ve gönderildiyse `tagList`, `draft`, `publishAt`, `series`, `contentWarning` ile
+    `sources`u doğrular.
 
-    `series`in kenar boşluğu atılır, ardışık boşlukları teke iner; boş ad `None` olur.
+    `series` ve `contentWarning`in kenar boşluğu atılır, ardışık boşlukları teke iner; boş değer `None` olur.
     Tekrar eden etiket bir kez kalır. `published` doğruysa `draft: true` ve `null` olmayan `publishAt` hatalıdır:
     yayımlanmış makale taslağa çevrilemez ve zamanlanamaz. `publishAt`, `draft: false` ile birlikte de hatalıdır.
     """
@@ -379,6 +382,16 @@ def _article_fields(article: dict[str, Any], required: tuple[str, ...], publishe
                 errors["series"] = [f"is too long (maximum is {MAX_SERIES_LENGTH} characters)"]
             else:
                 fields["series"] = name or None
+    if "contentWarning" in article:
+        value = article["contentWarning"]
+        if value is not None and not _is_text(value):
+            errors["contentWarning"] = [INVALID]
+        else:
+            warning = " ".join((value or "").split())
+            if len(warning) > MAX_CONTENT_WARNING_LENGTH:
+                errors["contentWarning"] = [f"is too long (maximum is {MAX_CONTENT_WARNING_LENGTH} characters)"]
+            else:
+                fields["contentWarning"] = warning or None
     if "sources" in article:
         sources, source_errors = _sources(article["sources"])
         if source_errors:
@@ -395,7 +408,7 @@ ARTICLE_TEXT_FIELDS = ("title", "description", "body")
 
 def validate_article_create(body: Any) -> dict[str, Any]:
     """`title`, `description`, `body`, `tagList` (gönderilmezse boş), `draft` ve gönderildiyse `publishAt`,
-    `series` ile `sources`.
+    `series`, `contentWarning` ile `sources`.
 
     `draft` gönderilmezse `False`; zamanlanan makale her zaman taslaktır. Hatalı alan varsa 422 üretir.
     """

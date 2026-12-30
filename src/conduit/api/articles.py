@@ -45,6 +45,7 @@ def _article_summary(
         "description": article.description,
         "tagList": article.tag_list,
         "series": article.series,
+        "contentWarning": article.content_warning,
         "draft": article.draft,
         "commentsClosed": article.comments_closed,
         "publishAt": None if article.publish_at is None else timestamp(article.publish_at),

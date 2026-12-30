@@ -69,6 +69,7 @@ def read_shared_article(
             "title": article.title,
             "description": article.description,
             "body": article.body,
+            "contentWarning": article.content_warning,
             "sources": article.sources,
             "tagList": article.tag_list,
             "draft": article.draft,

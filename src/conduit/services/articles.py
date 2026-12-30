@@ -90,6 +90,7 @@ def create(session: Session, author: User, body: Any) -> Article:
             body=fields["body"],
             tag_list=fields["tagList"],
             sources=fields.get("sources", []),
+            content_warning=fields.get("contentWarning"),
             draft=fields["draft"],
             publish_at=fields.get("publishAt"),
             author=author,
@@ -304,6 +305,8 @@ def update(session: Session, article: Article, body: Any) -> Article:
         fields = validate_article_update(body, published=not current.draft)
         if "tagList" in fields:
             fields["tag_list"] = fields.pop("tagList")
+        if "contentWarning" in fields:
+            fields["content_warning"] = fields.pop("contentWarning")
         if "publishAt" in fields:
             fields["publish_at"] = fields.pop("publishAt")
         if "series" in fields:
