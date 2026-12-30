@@ -120,6 +120,18 @@ def _assert_accepted_or_not_follower(response):
         assert response.json() == NOT_FOLLOWER
 
 
+def _assert_accepted_or_refused_by_sender_deletion(response):
+    """Silinen oturum (401), silinen makale (404), silinen takip (422) ya da silmeden önce kabul (201)."""
+    refusals = {
+        401: {"errors": {"token": ["is invalid"]}},
+        404: {"errors": {"article": ["not found"]}},
+        422: NOT_FOLLOWER,
+    }
+    assert response.status_code in (201, *refusals), response.text
+    if response.status_code != 201:
+        assert response.json() == refusals[response.status_code]
+
+
 @MOMENTS
 def test_concurrent_same_recommendation_is_accepted_once(committed, record_property, moment):
     record_property("wi", f"{CHANGE}#1.4")
@@ -205,7 +217,7 @@ def test_sender_deleted_while_recommending_leaves_no_notification(committed, rec
         moment, "INSERT INTO ", _recommendation(committed, 0), lambda: _delete_account(committed["sender"])
     )
 
-    assert sent.status_code < 500, sent.text
+    _assert_accepted_or_refused_by_sender_deletion(sent)
     assert deleted.status_code == 204, deleted.text
     assert _recommended_count(committed["first"]) == 0
 
@@ -219,6 +231,5 @@ def test_recommending_while_sender_is_being_deleted_gives_no_server_error(commit
     )
 
     assert deleted.status_code == 204, deleted.text
-    # Silinen oturum (401), silinen makale (404), silinen takip (422) ya da silmeden önce kabul (201).
-    assert sent.status_code in (201, 401, 404, 422), sent.text
+    _assert_accepted_or_refused_by_sender_deletion(sent)
     assert _recommended_count(committed["first"]) == 0
