@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from conduit.models import Base
 from conduit.models.announcement import Announcement
 from conduit.models.article import Article
+from conduit.models.article_recommendation import ArticleRecommendation
 from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
 
@@ -48,7 +49,7 @@ class Notification(Base):
     recipient_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     # `follow`, `favorite`, `comment`, `reply`, `mention`, `article`, `suggestion`, `suggestion_fixed`,
-    # `suggestion_declined` ya da `announcement`.
+    # `suggestion_declined`, `announcement` ya da `recommendation`.
     type: Mapped[str] = mapped_column(Text)
     # Takipte boştur. Makale ya da yorum silinince bildirimi veritabanı siler.
     article_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), index=True)
@@ -61,6 +62,10 @@ class Notification(Base):
     announcement_id: Mapped[int | None] = mapped_column(
         ForeignKey("announcements.id", ondelete="CASCADE"), index=True
     )
+    # Yalnızca `recommendation` türünde doludur. Öneri silinince bildirimi veritabanı siler.
+    recommendation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("article_recommendations.id", ondelete="CASCADE"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
 
@@ -68,3 +73,4 @@ class Notification(Base):
     article: Mapped[Article | None] = relationship()
     suggestion: Mapped[TypoSuggestion | None] = relationship()
     announcement: Mapped[Announcement | None] = relationship()
+    recommendation: Mapped[ArticleRecommendation | None] = relationship()

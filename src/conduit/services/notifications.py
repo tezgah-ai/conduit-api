@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from conduit.models.announcement import Announcement
 from conduit.models.article import Article
+from conduit.models.article_recommendation import ArticleRecommendation
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
 from conduit.models.typo_suggestion import TypoSuggestion
@@ -37,6 +38,19 @@ def suggestion_answered(session: Session, article: Article, suggestion: TypoSugg
 def _receives(session: Session, user_id: int, kind: str) -> bool:
     """Kullanıcının `kind` bildirim türü açık mı?"""
     return bool(users.ids_receiving(session, kind, {user_id}))
+
+
+def recommended(session: Session, recommendation: ArticleRecommendation) -> None:
+    """Alıcıya öneri bildirimi; alıcı `recommendation` türünü kapattıysa oluşmaz."""
+    if _receives(session, recommendation.recipient_id, "recommendation"):
+        notifications.add(
+            session,
+            recommendation.recipient_id,
+            recommendation.sender_id,
+            "recommendation",
+            recommendation.article_id,
+            recommendation_id=recommendation.id,
+        )
 
 
 def announced(session: Session, announcement: Announcement) -> None:

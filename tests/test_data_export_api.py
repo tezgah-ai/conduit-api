@@ -40,8 +40,10 @@ FIELDS = {
     "announcements",
     "readingHistory",
     "keepReadingHistory",
+    "recommendations",
 }
 LISTS = (
+    "recommendations",
     "readingHistory",
     "announcements",
     "highlights",
@@ -491,6 +493,9 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         assert saved.status_code == 201
         _follow(client, headers, name)
         _follow(client, other, "ali")
+        recommendation = {"recommendation": {"recipient": name}}
+        sent = client.post(f"/api/articles/{theirs}/recommendations", headers=headers, json=recommendation)
+        assert sent.status_code == 201
         _comment(client, other, own)
         _favorite(client, other, own)
         _pin(client, headers, own)
