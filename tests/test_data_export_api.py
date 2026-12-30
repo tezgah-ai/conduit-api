@@ -41,8 +41,10 @@ FIELDS = {
     "readingHistory",
     "keepReadingHistory",
     "recommendations",
+    "links",
 }
 LISTS = (
+    "links",
     "recommendations",
     "readingHistory",
     "announcements",
