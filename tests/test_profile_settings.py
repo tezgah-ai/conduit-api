@@ -196,7 +196,9 @@ def test_put_user_changes_sent_fields_and_returns_user(client, record_property):
         "bio": "I like to skateboard",
         "image": "https://example.com/jake.png",
         "hideCovers": False,
-        "notificationPreferences": dict.fromkeys(("follow", "comment", "reply", "mention", "favorite", "article"), True),
+        "notificationPreferences": dict.fromkeys(
+            ("follow", "comment", "reply", "mention", "favorite", "article", "announcement"), True
+        ),
     }
     assert user == expected
     assert _profile(client, {"Authorization": f"Token {token}"}) == expected

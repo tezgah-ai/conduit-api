@@ -16,7 +16,7 @@ from conduit.models.article import Article
 ROOT = Path(__file__).resolve().parents[1]
 # Bildirim tercihlerinden önceki son revision.
 BEFORE_PREFERENCES = "0029"
-TYPES = ("follow", "comment", "reply", "mention", "favorite", "article")
+TYPES = ("follow", "comment", "reply", "mention", "favorite", "article", "announcement")
 # `users` tablosundaki tercih sütunları.
 COLUMNS = tuple(f"notify_{kind}" for kind in TYPES)
 ALL_ON = dict.fromkeys(TYPES, True)
@@ -171,8 +171,8 @@ def test_migration_adds_preferences_enabled_for_existing_and_new_accounts(scratc
     finally:
         engine.dispose()
 
-    assert [columns[name]["nullable"] for name in COLUMNS] == [False] * 6
-    assert [tuple(row) for row in rows] == [("eski", *[True] * 6), ("yeni", *[True] * 6)]
+    assert [columns[name]["nullable"] for name in COLUMNS] == [False] * len(COLUMNS)
+    assert [tuple(row) for row in rows] == [("eski", *[True] * len(COLUMNS)), ("yeni", *[True] * len(COLUMNS))]
 
 
 # 1.2: User cevapları ve dışa aktarma

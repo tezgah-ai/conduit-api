@@ -37,8 +37,10 @@ FIELDS = {
     "pollVotes",
     "typoSuggestions",
     "highlights",
+    "announcements",
 }
 LISTS = (
+    "announcements",
     "highlights",
     "pollVotes",
     "lists",
