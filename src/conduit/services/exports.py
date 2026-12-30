@@ -8,12 +8,21 @@ from sqlalchemy.orm import Session
 from conduit.core.errors import ApiError
 from conduit.models.announcement import Announcement
 from conduit.models.article import Article
+from conduit.models.article_recommendation import ArticleRecommendation
 from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
 from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
-from conduit.repositories import announcements, article_versions, articles, exports, reading_history, users
+from conduit.repositories import (
+    announcements,
+    article_recommendations,
+    article_versions,
+    articles,
+    exports,
+    reading_history,
+    users,
+)
 
 
 @dataclass
@@ -55,6 +64,8 @@ class Export:
     poll_votes: list[Row[tuple[str, str, str, str]]]
     typo_suggestions: list[Row[tuple[TypoSuggestion, str, str]]]
     announcements: list[Announcement]
+    # `(öneri, alıcının adı, slug, title)`, eskiden yeniye.
+    recommendations: list[Row[tuple[ArticleRecommendation, str, str, str]]]
 
 
 def collect(session: Session, user: User) -> Export:
@@ -100,6 +111,7 @@ def collect(session: Session, user: User) -> Export:
         poll_votes=exports.poll_votes(session, user_id),
         typo_suggestions=exports.typo_suggestions(session, user_id),
         announcements=announcements.find_by_author(session, user_id),
+        recommendations=article_recommendations.sent_by(session, user_id),
     )
     # Bütün okumalardan sonra: hesap silme tek transaction'dır, hesap hâlâ varsa okumalar eksiksizdir.
     if not users.exists(session, user_id):

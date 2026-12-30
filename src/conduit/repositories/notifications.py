@@ -19,6 +19,7 @@ def add(
     article_id: int | None = None,
     comment_id: int | None = None,
     suggestion_id: int | None = None,
+    recommendation_id: int | None = None,
 ) -> None:
     """Aynı takip ya da favorinin kaydı varsa bir şey değişmez. Commit etmez: eylemle aynı transaction'dadır."""
     query = insert(Notification).values(
@@ -28,6 +29,7 @@ def add(
         article_id=article_id,
         comment_id=comment_id,
         suggestion_id=suggestion_id,
+        recommendation_id=recommendation_id,
     )
     session.execute(query.on_conflict_do_nothing())
 
@@ -145,6 +147,7 @@ def find_by_recipient(session: Session, recipient_id: int, limit: int, offset: i
             joinedload(Notification.suggestion),
             # Duyuru da aynı sorguda okunur: arada silinen duyuru bildirimini metinsiz bırakmaz.
             joinedload(Notification.announcement),
+            joinedload(Notification.recommendation),
         )
         .order_by(Notification.created_at.desc(), Notification.id.desc())
         .limit(limit)

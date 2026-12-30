@@ -30,6 +30,8 @@ MAX_HIGHLIGHT_LENGTH = 1000
 MAX_OCCURRENCE = 1_000_000
 # Duyurunun kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_ANNOUNCEMENT_LENGTH = 280
+# Yazı önerisi notunun kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_RECOMMENDATION_NOTE_LENGTH = 280
 # PostgreSQL `integer` birincil anahtarın en büyük değeri.
 MAX_ID = 2**31 - 1
 
@@ -479,6 +481,31 @@ def validate_comment_report(body: Any) -> str:
     else:
         return value
     raise ApiError(422, {"reason": [error]})
+
+
+def validate_recommendation(body: Any) -> tuple[str | None, str | None]:
+    """`recommendation.recipient` ve kenar boşluğu atılmış `recommendation.note`; hatalıysa 422 üretir.
+
+    Eksik ya da boş kalan not `None` olur. Veritabanına sorulamayan alıcı adı `None` döner: böyle bir kullanıcı
+    yoktur.
+    """
+    recommendation = _object(body, "recommendation")
+    recipient, note = recommendation.get("recipient"), recommendation.get("note")
+    errors: dict[str, list[str]] = {}
+    if recipient is None or recipient == "":
+        errors["recipient"] = [BLANK]
+    elif not isinstance(recipient, str):
+        errors["recipient"] = [INVALID]
+    if note is not None:
+        if not _is_text(note):
+            errors["note"] = [INVALID]
+        else:
+            note = note.strip()
+            if len(note) > MAX_RECOMMENDATION_NOTE_LENGTH:
+                errors["note"] = [f"is too long (maximum is {MAX_RECOMMENDATION_NOTE_LENGTH} characters)"]
+    if errors:
+        raise ApiError(422, errors)
+    return recipient if _is_text(recipient) else None, note or None
 
 
 def validate_typo_suggestion(body: Any) -> tuple[str, str]:
