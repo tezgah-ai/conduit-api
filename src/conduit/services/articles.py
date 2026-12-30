@@ -31,6 +31,8 @@ PERIOD_DAYS = {"week": 7, "month": 30, "year": 365}
 # `year` parametresinin kabul edilen biçimi (dört ASCII rakam) ve aralığı.
 YEAR_PATTERN = re.compile(r"[0-9]{4}")
 YEARS = range(1900, 3000)
+# Etiket sayfasında gösterilen en çok yazar sayısı.
+TOP_AUTHORS_LIMIT = 5
 
 
 def _parse_year(value: str | None) -> int | None:
@@ -249,6 +251,16 @@ def read_later(session: Session, user: User, limit: str | None, offset: str | No
 
 def tags(session: Session) -> dict[str, int]:
     return articles.tags_by_usage(session)
+
+
+def top_authors(session: Session, tag: str, viewer: User | None) -> list[Row[tuple[str, str | None, int]]]:
+    """Etikette en çok yazan yazarlar; `viewer` kullanıcısının engelledikleri listede yoktur."""
+    # NUL karakteri veritabanına sorulamaz; böyle bir etiket zaten yoktur.
+    if "\x00" in tag:
+        return []
+    # `id` sorgudan önce okunur: zamanı gelen yazıların commit'i nesneyi bayatlatır.
+    viewer_id = None if viewer is None else viewer.id
+    return articles.find_top_authors_by_tag(session, tag, viewer_id, TOP_AUTHORS_LIMIT)
 
 
 def get_own(session: Session, user: User, slug: str) -> Article:
