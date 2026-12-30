@@ -34,6 +34,8 @@ MAX_ANNOUNCEMENT_LENGTH = 280
 MAX_RECOMMENDATION_NOTE_LENGTH = 280
 # PostgreSQL `integer` birincil anahtarın en büyük değeri.
 MAX_ID = 2**31 - 1
+# Haftalık okuma hedefinin en büyük değeri.
+MAX_READING_GOAL = 100
 
 DEFAULT_LIMIT = 20
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
@@ -233,6 +235,17 @@ def validate_history_setting(body: Any) -> bool:
         raise ApiError(422, {"enabled": [BLANK]})
     if not isinstance(value, bool):
         raise ApiError(422, {"enabled": [INVALID]})
+    return value
+
+
+def validate_reading_goal(body: Any) -> int:
+    """Gövdedeki `goal` değeri; yoksa ya da 1 ile 100 arasında bir tam sayı değilse 422 üretir."""
+    value = body.get("goal") if isinstance(body, dict) else None
+    if value is None:
+        raise ApiError(422, {"goal": [BLANK]})
+    # `bool`, `int`in alt sınıfıdır; `true` sayı sayılmaz.
+    if type(value) is not int or not 1 <= value <= MAX_READING_GOAL:
+        raise ApiError(422, {"goal": [INVALID]})
     return value
 
 
