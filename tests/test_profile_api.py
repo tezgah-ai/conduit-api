@@ -26,6 +26,8 @@ def _expected(username, following, followers_count, bio=None, image=None):
         "followersCount": followers_count,
         # Bu dosyadaki testlerde kimse engellenmez.
         "blocking": False,
+        # Bu dosyadaki testlerde isteği yapanın takip ettiklerinden kimse profildeki kullanıcıyı takip etmez.
+        "commonFollowers": {"count": 0, "usernames": []},
     }
 
 

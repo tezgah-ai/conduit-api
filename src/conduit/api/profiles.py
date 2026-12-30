@@ -14,10 +14,12 @@ router = APIRouter(route_class=RetryOnDeletedRoute)
 
 def _profile_response(session: Session, viewer: User | None, user: User) -> dict[str, dict[str, Any]]:
     profile = author_profile(user, follows.is_following(session, viewer, user))
-    # Sayı ve engel durumu yalnızca profil cevabında bulunur; `author` nesnelerine eklenmez.
+    # Sayı, engel durumu ve ortak takipçiler yalnızca profil cevabında bulunur; `author` nesnelerine eklenmez.
     followers = follows.followers_count(session, user)
     blocking = blocks.is_blocking(session, viewer, user)
-    return {"profile": {**profile, "followersCount": followers, "blocking": blocking}}
+    count, usernames = follows.common_followers(session, viewer, user)
+    common = {"count": count, "usernames": usernames}
+    return {"profile": {**profile, "followersCount": followers, "blocking": blocking, "commonFollowers": common}}
 
 
 # Username `/` içerebildiği için path parametreleri `:path` ile alınır.

@@ -1,8 +1,10 @@
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
+from conduit.models.block import Block
 from conduit.models.follow import Follow
+from conduit.models.user import User
 
 
 def add(session: Session, follower_id: int, followed_id: int) -> bool:
@@ -32,3 +34,36 @@ def followed_among(session: Session, follower_id: int, user_ids: set[int]) -> se
     """`user_ids` içinden `follower_id` kullanıcısının takip ettikleri; tek sorgu."""
     query = select(Follow.followed_id).where(Follow.follower_id == follower_id, Follow.followed_id.in_(user_ids))
     return set(session.scalars(query))
+
+
+def common_followers(session: Session, viewer_id: int, followed_id: int, limit: int) -> tuple[int, list[str]]:
+    """`viewer_id` kullanıcısının takip ettiklerinden `followed_id` kullanıcısını takip edenler.
+
+    Toplam sayı ve küçük harfe göre alfabetik ilk `limit` username; tek sorgu. Bu iki kullanıcıdan biriyle
+    arasında herhangi bir yönde engel olan sayılmaz; ikisinin arasında engel varsa sonuç boştur.
+    """
+
+    def blocked_between(first, second):
+        return exists().where(
+            or_(
+                and_(Block.blocker_id == first, Block.blocked_id == second),
+                and_(Block.blocker_id == second, Block.blocked_id == first),
+            )
+        )
+
+    followee = aliased(Follow)
+    query = (
+        # Window function `LIMIT`ten önce hesaplanır: sayı bütün eşleşenlerindir.
+        select(User.username, func.count().over())
+        .join(followee, and_(followee.followed_id == User.id, followee.follower_id == viewer_id))
+        .join(Follow, and_(Follow.follower_id == User.id, Follow.followed_id == followed_id))
+        .where(
+            ~blocked_between(viewer_id, User.id),
+            ~blocked_between(followed_id, User.id),
+            ~blocked_between(viewer_id, followed_id),
+        )
+        .order_by(func.lower(User.username))
+        .limit(limit)
+    )
+    rows = session.execute(query).all()
+    return (rows[0][1] if rows else 0), [row[0] for row in rows]
