@@ -43,9 +43,11 @@ FIELDS = {
     "recommendations",
     "weeklyReadingGoal",
     "links",
+    "reactions",
 }
 LISTS = (
     "links",
+    "reactions",
     "recommendations",
     "readingHistory",
     "announcements",
@@ -486,6 +488,8 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         theirs = _article(client, other, f"öteki {number}")["slug"]
         own = _article(client, headers, f"kendi {number}", tagList=[name])["slug"]
         _favorite(client, headers, theirs)
+        reaction = {"reaction": {"type": "funny"}}
+        assert client.put(f"/api/articles/{theirs}/reactions", headers=headers, json=reaction).status_code == 200
         _read(client, headers, theirs)
         assert client.post(f"/api/articles/{theirs}/read-later", headers=headers).status_code == 200
         progress = client.put(f"/api/articles/{theirs}/progress", headers=headers, json={"progress": 40})

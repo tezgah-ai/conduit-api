@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from conduit.models.article import Article
 from conduit.models.article_highlight import ArticleHighlight
 from conduit.models.article_note import ArticleNote
+from conduit.models.article_reaction import ArticleReaction
 from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.comment_like import CommentLike
@@ -122,6 +123,17 @@ def favorites(session: Session, user_id: int) -> list[Row[tuple[str, str]]]:
         select(Article.slug, Article.title)
         .join(Favorite, Favorite.article_id == Article.id)
         .where(Favorite.user_id == user_id, Article.deleted_at.is_(None))
+        .order_by(Article.created_at, Article.id)
+    )
+    return list(session.execute(query))
+
+
+def reactions(session: Session, user_id: int) -> list[Row[tuple[str, str, str]]]:
+    """Kullanıcının tepkilerinin türü ve makalelerinin `slug`, `title` değerleri, eski makaleden yeniye."""
+    query = (
+        select(ArticleReaction.type, Article.slug, Article.title)
+        .join(Article, Article.id == ArticleReaction.article_id)
+        .where(ArticleReaction.user_id == user_id, Article.deleted_at.is_(None))
         .order_by(Article.created_at, Article.id)
     )
     return list(session.execute(query))

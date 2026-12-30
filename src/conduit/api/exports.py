@@ -79,6 +79,10 @@ def _liked_comment(comment_id: int, slug: str, title: str) -> dict[str, Any]:
     return {"id": comment_id, "article": _reference(slug, title)}
 
 
+def _reaction(kind: str, slug: str, title: str) -> dict[str, Any]:
+    return {"type": kind, "article": _reference(slug, title)}
+
+
 def _comment_report(comment_id: int, reason: str, slug: str, title: str) -> dict[str, Any]:
     return {"commentId": comment_id, "reason": reason, "article": _reference(slug, title)}
 
@@ -154,6 +158,7 @@ def export_response(export: Export) -> dict[str, Any]:
         "likedComments": [_liked_comment(*row) for row in export.liked_comments],
         "commentReports": [_comment_report(*row) for row in export.comment_reports],
         "favorites": [_reference(*row) for row in export.favorites],
+        "reactions": [_reaction(*row) for row in export.reactions],
         "following": export.following,
         "followers": export.followers,
         "followedTags": export.followed_tags,

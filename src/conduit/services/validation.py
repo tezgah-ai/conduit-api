@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from email_validator import EmailNotValidError, validate_email
 
 from conduit.core.errors import ApiError
+from conduit.models.article_reaction import REACTION_TYPES
 from conduit.models.comment_report import REPORT_REASONS
 from conduit.models.typo_suggestion import ANSWERS
 from conduit.models.user import NOTIFICATION_TYPES
@@ -630,3 +631,15 @@ def validate_poll_vote(body: Any, option_ids: set[int]) -> int:
     else:
         return value
     raise ApiError(422, {"optionId": [error]})
+
+
+def validate_reaction(body: Any) -> str:
+    """Gövdedeki `reaction.type`; eksikse, boşsa ya da tepki türlerinden biri değilse 422 üretir."""
+    value = _object(body, "reaction").get("type")
+    if value is None or value == "":
+        error = BLANK
+    elif not isinstance(value, str) or value not in REACTION_TYPES:
+        error = INVALID
+    else:
+        return value
+    raise ApiError(422, {"type": [error]})
