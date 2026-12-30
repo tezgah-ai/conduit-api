@@ -50,6 +50,7 @@ def _article(article: Article, versions: list[ArticleVersion], poll: tuple[str, 
         "sources": article.sources,
         "tagList": article.tag_list,
         "series": article.series,
+        "contentWarning": article.content_warning,
         "draft": article.draft,
         "publishAt": _optional_timestamp(article.publish_at),
         "commentsClosed": article.comments_closed,
@@ -147,7 +148,9 @@ def export_response(export: Export) -> dict[str, Any]:
         "blockedUsers": export.blocked_users,
         "notifications": [_notification(*row) for row in export.notifications],
         "readArticles": [_reference(*row) for row in export.read_articles],
-        "readingHistory": [_history_entry(*row) for row in export.reading_history],
+        "readingHistory": [
+            _history_entry(row.slug, row.title, row.username, row.read_at) for row in export.reading_history
+        ],
         "keepReadingHistory": export.keep_reading_history,
         "readLaterArticles": [_reference(*row) for row in export.read_later_articles],
         "pinnedArticle": None if pinned is None else _reference(*pinned),

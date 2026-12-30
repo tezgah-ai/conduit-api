@@ -48,6 +48,8 @@ class Article(Base):
     draft: Mapped[bool] = mapped_column(Boolean, default=False)
     # Zamanlanmış taslağın yayın zamanı; zamanlanmamış ve yayımlanmış makalede boştur.
     publish_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Okuyucuya yazıdan önce gösterilen içerik uyarısı; uyarısız makalede boştur.
+    content_warning: Mapped[str | None] = mapped_column(Text)
     # Yorumlara kapalı makaleye yeni yorum eklenemez.
     comments_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
