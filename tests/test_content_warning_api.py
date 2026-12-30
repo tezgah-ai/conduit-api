@@ -1,4 +1,4 @@
-"""İçerik uyarısı (`article.contentWarning`): doğrulama, cevaplar, sürümler, feed'ler ve dışa aktarma."""
+"""İçerik uyarısı (`article.contentWarning`): doğrulama, cevaplar, sürümler, feed'ler, dışa aktarma ve okuma geçmişi."""
 import html
 import secrets
 import xml.etree.ElementTree as ET
@@ -100,7 +100,7 @@ def test_update_without_the_field_keeps_the_warning(client, record_property):
     ids=["exact", "non-ascii", "outer-spaces", "inner-line-breaks"],
 )
 def test_length_limit_applies_to_the_normalized_warning(client, record_property, warning):
-    record_property("wi", "add-content-warnings#1.6")
+    record_property("wi", "add-content-warnings#1.7")
     headers = _register(client)
     existing = _create(client, headers)
 
@@ -126,7 +126,7 @@ def test_length_limit_applies_to_the_normalized_warning(client, record_property,
     ids=["number", "zero", "false", "list", "object", "nul", "201", "201-with-line-break"],
 )
 def test_invalid_warning_is_rejected_and_changes_nothing(client, record_property, value, expected):
-    record_property("wi", "add-content-warnings#1.6")
+    record_property("wi", "add-content-warnings#1.7")
     headers = _register(client)
     before = _create(client, headers, contentWarning="Yas")
 
@@ -157,7 +157,7 @@ def test_changing_only_the_warning_saves_no_version(client, record_property, war
 
 
 def test_restoring_a_version_does_not_change_the_warning(client, record_property):
-    record_property("wi", "add-content-warnings#1.6")
+    record_property("wi", "add-content-warnings#1.7")
     headers = _register(client)
     slug = _create(client, headers, body="eski", contentWarning="Eski uyarı")["slug"]
     _update(client, headers, slug, body="yeni", contentWarning="Yeni uyarı")
@@ -280,5 +280,24 @@ def test_export_articles_have_the_warning_or_null(client, record_property):
     assert {item["title"]: item["contentWarning"] for item in exported} == {
         "Uyarılı": "Yas",
         "Taslak": "Şiddet",
+        "Uyarısız": None,
+    }
+
+
+# 1.6: okuma geçmişi
+
+
+def test_reading_history_articles_have_the_warning_or_null(client, record_property):
+    record_property("wi", "add-content-warnings#1.6")
+    writer, reader = _register(client), _register(client, "okur")
+    warned = _create(client, writer, title="Uyarılı", contentWarning="Yas")
+    plain = _create(client, writer, title="Uyarısız")
+    for article in (warned, plain):
+        assert client.post(f"/api/articles/{article['slug']}/reads", headers=reader).status_code == 204
+
+    history = _get(client, "/api/user/history", reader)["history"]
+
+    assert {item["article"]["title"]: item["article"]["contentWarning"] for item in history} == {
+        "Uyarılı": "Yas",
         "Uyarısız": None,
     }
