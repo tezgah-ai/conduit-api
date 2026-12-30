@@ -10,6 +10,7 @@ from conduit.api import (
     polls,
     profiles,
     rss,
+    reading_history,
     reading_lists,
     share_links,
     sitemap,
@@ -30,6 +31,7 @@ app.include_router(version.router, prefix=API_PREFIX)
 app.include_router(users.router, prefix=API_PREFIX)
 app.include_router(reading_lists.router, prefix=API_PREFIX)
 app.include_router(articles.router, prefix=API_PREFIX)
+app.include_router(reading_history.router, prefix=API_PREFIX)
 app.include_router(polls.router, prefix=API_PREFIX)
 app.include_router(share_links.router, prefix=API_PREFIX)
 app.include_router(tags.router, prefix=API_PREFIX)

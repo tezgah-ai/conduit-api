@@ -38,8 +38,11 @@ FIELDS = {
     "typoSuggestions",
     "highlights",
     "announcements",
+    "readingHistory",
+    "keepReadingHistory",
 }
 LISTS = (
+    "readingHistory",
     "announcements",
     "highlights",
     "pollVotes",
