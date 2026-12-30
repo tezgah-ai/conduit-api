@@ -164,6 +164,7 @@ def export_response(export: Export) -> dict[str, Any]:
             _history_entry(row.slug, row.title, row.username, row.read_at) for row in export.reading_history
         ],
         "keepReadingHistory": export.keep_reading_history,
+        "weeklyReadingGoal": export.weekly_reading_goal,
         "readLaterArticles": [_reference(*row) for row in export.read_later_articles],
         "pinnedArticle": None if pinned is None else _reference(*pinned),
         "readingProgress": [_progress(*row) for row in export.reading_progress],

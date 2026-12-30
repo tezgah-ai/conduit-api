@@ -41,6 +41,7 @@ FIELDS = {
     "readingHistory",
     "keepReadingHistory",
     "recommendations",
+    "weeklyReadingGoal",
 }
 LISTS = (
     "recommendations",
