@@ -36,6 +36,7 @@ class Export:
     links: list[dict[str, str]]
     hide_covers: bool
     keep_reading_history: bool
+    weekly_reading_goal: int | None
     notification_preferences: dict[str, bool]
     articles: list[Article]
     # Makale `id`si başına eski sürümler, en yeni önce; sürümü olmayan makale yoktur.
@@ -88,6 +89,7 @@ def collect(session: Session, user: User) -> Export:
         links=user.links,
         hide_covers=user.hide_covers,
         keep_reading_history=user.keep_reading_history,
+        weekly_reading_goal=user.weekly_reading_goal,
         notification_preferences=user.notification_preferences,
         articles=exports.articles(session, user_id),
         versions=versions,

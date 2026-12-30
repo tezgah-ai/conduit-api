@@ -47,6 +47,21 @@ def _follow_response(tag: str, following: bool) -> dict[str, dict[str, Any]]:
     return {"tag": {"name": tag, "following": following}}
 
 
+# Oturum isteğe bağlıdır; geçersiz token ziyaretçi sayılır.
+@router.get("/tags/{tag:tag}/authors")
+def list_tag_authors(
+    tag: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, list[dict[str, Any]]]:
+    viewer = users.identify(session, authorization)
+    authors = [
+        {"username": username, "image": image, "articlesCount": count}
+        for username, image, count in articles.top_authors(session, tag, viewer)
+    ]
+    return {"authors": authors}
+
+
 @router.post("/tags/{tag:tag}/follow")
 def follow_tag(
     tag: str,
