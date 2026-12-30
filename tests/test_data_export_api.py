@@ -41,18 +41,13 @@ FIELDS = {
     "readingHistory",
     "keepReadingHistory",
     "recommendations",
-<<<<<<< HEAD
-    "reactions",
-}
-LISTS = (
-    "reactions",
-=======
     "weeklyReadingGoal",
     "links",
+    "reactions",
 }
 LISTS = (
     "links",
->>>>>>> origin/main
+    "reactions",
     "recommendations",
     "readingHistory",
     "announcements",
