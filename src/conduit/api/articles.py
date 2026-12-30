@@ -8,9 +8,11 @@ from conduit.api.reading_lists import list_summary
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import KEPT_FOR, Article
+from conduit.models.article_highlight import ArticleHighlight
 from conduit.models.article_version import ArticleVersion
 from conduit.models.user import User
 from conduit.services import (
+    article_highlights,
     article_notes,
     articles,
     favorites,
@@ -68,7 +70,7 @@ def _article_response(session: Session, article: Article, viewer: User | None) -
         saved=article.id in read_later.saved_ids(session, viewer, [article.id]),
         progress=reading_progress.progress_by_article(session, viewer, [article.id]).get(article.id, 0),
     )
-    return {"article": {**summary, "body": article.body}}
+    return {"article": {**summary, "body": article.body, "sources": article.sources}}
 
 
 # Oturum istemez; geçerli token `author.following` ve `favorited` değerlerini ve `hideMuted` süzgecini belirler.
@@ -454,6 +456,51 @@ def delete_note(
 ) -> Response:
     user = users.authenticate(session, authorization)
     article_notes.delete(session, user, articles.get_published(session, slug))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _highlight(highlight: ArticleHighlight) -> dict[str, Any]:
+    return {"id": highlight.id, "text": highlight.text, "occurrence": highlight.occurrence}
+
+
+# Saklanan cümle adreslerinde sıra: kimlik, yayımlanmış makale, alanlar. Cümleler yalnızca sahibine döner.
+@router.get("/articles/{slug}/highlights")
+def list_highlights(
+    slug: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, list[dict[str, Any]]]:
+    user = users.authenticate(session, authorization)
+    found = article_highlights.find_own(session, user, articles.get_published(session, slug))
+    return {"highlights": [_highlight(highlight) for highlight in found]}
+
+
+@router.post("/articles/{slug}/highlights", status_code=status.HTTP_201_CREATED)
+def save_highlight(
+    slug: str,
+    response: Response,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    highlight, created = article_highlights.save(session, user, article, body)
+    # Zaten saklanmış cümle yeni kayıt değildir.
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return {"highlight": _highlight(highlight)}
+
+
+@router.delete("/articles/{slug}/highlights/{highlight_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_highlight(
+    slug: str,
+    highlight_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> Response:
+    user = users.authenticate(session, authorization)
+    article_highlights.delete(session, user, articles.get_published(session, slug), highlight_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -36,8 +36,10 @@ FIELDS = {
     "articleNotes",
     "pollVotes",
     "typoSuggestions",
+    "highlights",
 }
 LISTS = (
+    "highlights",
     "pollVotes",
     "lists",
     "articles",
@@ -462,6 +464,9 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         progress = client.put(f"/api/articles/{theirs}/progress", headers=headers, json={"progress": 40})
         assert progress.status_code == 204
         _comment(client, headers, theirs)
+        highlight = {"highlight": {"text": "b", "occurrence": 0}}
+        saved = client.post(f"/api/articles/{theirs}/highlights", headers=headers, json=highlight)
+        assert saved.status_code == 201
         _follow(client, headers, name)
         _follow(client, other, "ali")
         _comment(client, other, own)
