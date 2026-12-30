@@ -1,4 +1,5 @@
 """`GET /api/json-feed/authors/<username>` ve `GET /api/json-feed/tags/<etiket>`: JSON Feed 1.1 adresleri."""
+import html
 import re
 import secrets
 import xml.etree.ElementTree as ET
@@ -156,7 +157,8 @@ def test_feed_fields_match_the_rss_channel(client, record_property, path, page, 
     channel = _channel(client, path)
 
     assert feed["title"] == channel.findtext("title")
-    assert feed["description"] == channel.findtext("description")
+    # RSS `description` HTML sayılır; JSON Feed aynı metni düz metin verir.
+    assert feed["description"] == html.unescape(channel.findtext("description"))
     assert feed["home_page_url"] == f"{WEB_URL}/{page}/{name}"
     assert feed["feed_url"] == f"{WEB_URL}{path}"
 
@@ -228,6 +230,25 @@ def test_text_is_given_as_written_without_html(client, record_property, descript
         assert item["content_text"] == description
         assert item["authors"] == [{"name": username}]
         assert "content_html" not in item
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["<img src=x onerror=alert(1)>", "<b>gezi</b> &amp; not", "Ankara'da \"kış\"", "a > b & c"],
+    ids=["html", "html-and-entity", "quotes", "bare-characters"],
+)
+def test_feed_description_and_title_stay_plain_text(client, record_property, name):
+    record_property("wi", "fix-rss-channel-description#1.2")
+    author = _register(client, name)
+    _create(client, author, "A", tags=[name])
+
+    by_author = _feed(client, _author_path(name))
+    by_tag = _feed(client, _tag_path(name))
+
+    assert by_author["description"] == f"{name} adlı yazarın son yazıları"
+    assert by_tag["description"] == f"{name} etiketli son yazılar"
+    assert by_author["title"] == f"Conduit: {name}"
+    assert by_tag["title"] == f"Conduit: {name}"
 
 
 @pytest.mark.parametrize("path", [_author_path("yazar"), _tag_path("go")], ids=["author", "tag"])
