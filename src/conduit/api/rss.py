@@ -1,4 +1,4 @@
-"""Yazar ve etiket RSS 2.0 ve JSON Feed 1.1 adresleri."""
+"""Yazar ve etiket RSS 2.0 ve JSON Feed 1.1 adresleri; takip listesinin OPML 2.0 çıktısı."""
 import html
 import re
 import xml.etree.ElementTree as ET
@@ -134,7 +134,26 @@ def _json_feed(source: _Source, kind: str, name: str) -> Response:
     return JSONResponse(feed, media_type="application/feed+json; charset=utf-8")
 
 
-# Adreslerin hiçbiri oturum istemez; `Authorization` header'ı okunmaz.
+def opml(usernames: list[str]) -> Response:
+    """Her yazar için RSS adresini taşıyan bir `outline` içeren OPML 2.0 belgesi."""
+    root = ET.Element("opml", version="2.0")
+    _add(ET.SubElement(root, "head"), "title", "Conduit: takip ettiklerim")
+    body = ET.SubElement(root, "body")
+    for username in usernames:
+        ET.SubElement(
+            body,
+            "outline",
+            type="rss",
+            text=_clean(username),
+            # Adresler gerçek username'i kodlar; temizlenmiş adla yazar bulunamaz.
+            xmlUrl=_page_url("api/rss/authors", username),
+            htmlUrl=_page_url("profile", username),
+        )
+    content = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return Response(content, media_type="text/x-opml; charset=utf-8")
+
+
+# Feed adreslerinin hiçbiri oturum istemez; `Authorization` header'ı okunmaz.
 @router.get("/rss/authors/{username:tag}")
 def author_feed(username: str, session: Annotated[Session, Depends(get_session)]) -> Response:
     return _rss(_author_source(session, username))

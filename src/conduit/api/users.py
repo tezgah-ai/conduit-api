@@ -4,11 +4,12 @@ from fastapi import APIRouter, Body, Depends, Header, Response, status
 from sqlalchemy.orm import Session
 
 from conduit.api.exports import export_response
+from conduit.api.rss import opml
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.core.security import create_token
 from conduit.models.user import User
-from conduit.services import exports, users
+from conduit.services import exports, follows, users
 
 router = APIRouter(route_class=RetryOnDeletedRoute)
 
@@ -56,6 +57,14 @@ def export_current_user(
 ) -> dict[str, Any]:
     user = users.authenticate(session, authorization)
     return export_response(exports.collect(session, user))
+
+
+@router.get("/user/following/opml")
+def export_following_opml(
+    session: Annotated[Session, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
+) -> Response:
+    user = users.authenticate(session, authorization)
+    return opml(follows.following_usernames(session, user))
 
 
 @router.put("/user")

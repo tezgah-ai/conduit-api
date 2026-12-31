@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from conduit.core.errors import ApiError
 from conduit.models.user import User
-from conduit.repositories import articles, blocks, follows, users
+from conduit.repositories import articles, blocks, exports, follows, users
 from conduit.services import notifications
 
 COMMON_FOLLOWER_NAMES = 3
@@ -36,6 +36,11 @@ def unfollow(session: Session, follower: User, followed: User) -> None:
 
 def followers_count(session: Session, user: User) -> int:
     return follows.count_followers(session, user.id)
+
+
+def following_usernames(session: Session, user: User) -> list[str]:
+    """`user`ın takip ettiklerinin adları, username sırasıyla."""
+    return exports.following(session, user.id)
 
 
 def common_followers(session: Session, viewer: User | None, user: User) -> tuple[int, list[str]]:
