@@ -77,6 +77,7 @@ def test_post_comment_returns_created_comment(client, record_property):
         "likesCount": 0,
         "liked": False,
         "reported": False,
+        "picked": False,
     }
 
 
