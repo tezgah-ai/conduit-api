@@ -31,6 +31,7 @@ def _expected(username, following, followers_count, bio=None, image=None):
         # Bu dosyadaki testlerde isteği yapanın takip ettiklerinden kimse profildeki kullanıcıyı takip etmez.
         "commonFollowers": {"count": 0, "usernames": []},
         "links": [],
+        "acceptsQuestions": True,
     }
 
 
