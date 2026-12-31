@@ -30,6 +30,7 @@ FIELDS = {
     "likedComments",
     "followedTags",
     "mutedTags",
+    "mutedAuthors",
     "notificationPreferences",
     "lists",
     "commentReports",
@@ -48,6 +49,7 @@ FIELDS = {
 }
 LISTS = (
     "savedSearches",
+    "mutedAuthors",
     "links",
     "reactions",
     "recommendations",
@@ -502,7 +504,8 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         assert saved.status_code == 201
         _follow(client, headers, name)
         _follow(client, other, "ali")
-        recommendation = {"recommendation": {"recipient": name}}
+        assert client.post(f"/api/profiles/{name}/mute", headers=headers).status_code == 200
+        recommendation ={"recommendation": {"recipient": name}}
         sent = client.post(f"/api/articles/{theirs}/recommendations", headers=headers, json=recommendation)
         assert sent.status_code == 201
         _comment(client, other, own)

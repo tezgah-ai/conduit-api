@@ -52,6 +52,7 @@ class Export:
     followers: list[str]
     followed_tags: list[str]
     muted_tags: list[str]
+    muted_authors: list[str]
     blocked_users: list[str]
     notifications: list[Row[tuple[Notification, str, str | None, str | None]]]
     read_articles: list[Row[tuple[str, str]]]
@@ -107,6 +108,7 @@ def collect(session: Session, user: User) -> Export:
         followers=exports.followers(session, user_id),
         followed_tags=exports.followed_tags(session, user_id),
         muted_tags=exports.muted_tags(session, user_id),
+        muted_authors=exports.muted_authors(session, user_id),
         blocked_users=exports.blocked_users(session, user_id),
         notifications=exports.notifications(session, user_id),
         read_articles=exports.read_articles(session, user_id),
