@@ -85,8 +85,10 @@ def test_drafts_scheduled_and_deleted_articles_are_not_chosen(client, record_pro
     deleted = _create(client, author, "Silinen")
     assert client.delete(f"/api/articles/{deleted}", headers=author).status_code == 204
 
-    for headers in ({}, author, reader):
+    for headers in ({}, reader):
         assert _seen(client, headers) == {"Yayımlanmış"}
+    # Yayımlanmış yazı kendisinin olduğu için yazara hiçbir aday kalmaz; taslak, zamanlanmış ve silinen de gelmez.
+    assert _random(client, author) == NONE
 
 
 def test_own_articles_are_not_chosen_for_their_author(client, record_property):
