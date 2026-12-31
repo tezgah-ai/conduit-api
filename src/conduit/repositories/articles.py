@@ -79,6 +79,19 @@ def lock(session: Session, article_id: int) -> Article | None:
     return session.scalars(query).one_or_none()
 
 
+def lock_for_pick(session: Session, article_id: int) -> bool:
+    """Makalenin yorum seçme istekleri sıraya girer; makale silinmişse `False`.
+
+    Makaleye yorum gibi kayıtların bağlanmasını (`FOR KEY SHARE`) bekletmez.
+    """
+    query = (
+        select(Article.id)
+        .where(Article.id == article_id, Article.deleted_at.is_(None))
+        .with_for_update(key_share=True)
+    )
+    return session.scalars(query).one_or_none() is not None
+
+
 def lock_reference(session: Session, article_id: int) -> bool:
     """Makaleyi transaction sonuna kadar kalıcı silinemez yapar; makale silinmişse `False`."""
     query = (
