@@ -113,8 +113,11 @@ def test_addresses_are_full_web_addresses(client, record_property):
 def test_special_username_is_kept_and_url_encoded(client, record_property, username):
     record_property("wi", "add-following-opml-export#1.3")
     reader = _register(client, "okur")
-    _register(client, username)
-    _follow(client, reader, username)
+    author = _register(client, "yazar")
+    _follow(client, reader, "yazar")
+    # Takip adresi satır sonlu username'i eşleştirmez; yazar takipten sonra adını değiştirir.
+    renamed = client.put("/api/user", headers=author, json={"user": {"username": username}})
+    assert renamed.status_code == 200
 
     [outline] = _outlines(client, reader)
 
