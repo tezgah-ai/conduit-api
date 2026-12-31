@@ -18,7 +18,7 @@ from conduit.models.series_follow import SeriesFollow
 from conduit.models.tag_follow import TagFollow
 from conduit.models.tag_mute import TagMute
 from conduit.models.user import User
-from conduit.repositories import notifications
+from conduit.repositories import article_reminders, notifications
 
 # Yazı yılı Türkiye saatine göredir: yaz saati uygulanmaz, fark sabit UTC+3'tür.
 TURKEY_OFFSET = timedelta(hours=3)
@@ -42,6 +42,7 @@ def publish_due(session: Session) -> None:
     Yalnızca bu çağrının yayımladığı makaleler takipçilere bildirilir; yayımlanan varsa commit eder.
     Arka plan işi yoktur: makaleleri ya da bildirimleri okuyan ve takibi değiştiren işlemlerden önce çağrılır.
     Saklama süresi dolan silinmiş makaleler de burada kalıcı olarak silinir. Silinmiş taslak yayımlanmaz.
+    Zamanı gelen hatırlatmalar da burada bildirime dönüşür; silinmiş makaleninkiler bekler.
     """
     purge_expired(session)
     query = (
@@ -53,6 +54,8 @@ def publish_due(session: Session) -> None:
     published = list(session.scalars(query.returning(Article.id)))
     if published:
         _notify_published(session, published)
+    reminded = article_reminders.deliver_due(session, datetime.now(UTC), Article.deleted_at.is_(None))
+    if published or reminded:
         session.commit()
 
 
@@ -482,12 +485,16 @@ def save(session: Session) -> None:
 
 def mark_deleted(session: Session, article_id: int) -> bool:
     """Makaleyi silinmiş yapar; satır ve bağlı kayıtlar kalır. Makale zaten silinmişse `False`."""
+    now = datetime.now(UTC)
     query = (
         update(Article)
         .where(Article.id == article_id, Article.deleted_at.is_(None))
-        .values(deleted_at=datetime.now(UTC))
+        .values(deleted_at=now)
     )
     marked = session.execute(query.returning(Article.id)).first() is not None
+    if marked:
+        # Silinmeden önce zamanı gelen hatırlatma bildirilir; geri getirme zamanı geçmiş kayıtları siler.
+        article_reminders.deliver_due(session, now, Article.id == article_id)
     session.commit()
     return marked
 
@@ -512,11 +519,13 @@ def _own_deleted(author_id: int, slug: str) -> list[ColumnElement[bool]]:
 def restore(session: Session, author_id: int, slug: str) -> Article | None:
     """Silinmiş makaleyi geri getirir; yazarın böyle bir silinmiş makalesi yoksa `None`.
 
-    Yayın zamanı silinmişken geçen taslağın zamanlaması silinir. Tek ifadedir: aynı anda gelen geri getirme
-    ve kalıcı silmeden yalnızca biri satırı bulur.
+    Yayın zamanı silinmişken geçen taslağın zamanlaması ve zamanı silinmişken geçen hatırlatmalar silinir.
+    Geri getirme tek ifadedir: aynı anda gelen geri getirme ve kalıcı silmeden yalnızca biri satırı bulur.
     """
     publish_due(session)
-    due = Article.publish_at <= datetime.now(UTC)
+    now = datetime.now(UTC)
+    article_reminders.remove_due(session, now, select(Article.id).where(*_own_deleted(author_id, slug)))
+    due = Article.publish_at <= now
     query = (
         update(Article)
         .where(*_own_deleted(author_id, slug))

@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime
 
-from sqlalchemy import ColumnElement, and_, delete, exists, false, func, literal, or_, select, union, update
+from sqlalchemy import ColumnElement, Row, and_, delete, exists, false, func, literal, or_, select, union, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -34,6 +34,25 @@ def add(
         recommendation_id=recommendation_id,
     )
     session.execute(query.on_conflict_do_nothing())
+
+
+def add_for_reminders(session: Session, reminders: list[Row[tuple[int, int, datetime]]]) -> None:
+    """Her `(user_id, article_id, remind_at)` için kullanıcının kendisine `reminder` bildirimi; tek sorgu.
+
+    `created_at` hatırlatma anıdır. Commit etmez: hatırlatmanın silinmesiyle aynı transaction'dadır.
+    """
+    rows = [
+        {
+            "recipient_id": user_id,
+            "actor_id": user_id,
+            "type": "reminder",
+            "article_id": article_id,
+            "created_at": remind_at,
+            "read": False,
+        }
+        for user_id, article_id, remind_at in reminders
+    ]
+    session.execute(insert(Notification).values(rows))
 
 
 def add_for_goal(session: Session, user_id: int, before: int, after: int, week: date) -> bool:

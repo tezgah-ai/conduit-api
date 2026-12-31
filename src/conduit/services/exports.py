@@ -17,6 +17,7 @@ from conduit.models.user import User
 from conduit.repositories import (
     announcements,
     article_recommendations,
+    article_reminders,
     article_versions,
     articles,
     exports,
@@ -59,6 +60,8 @@ class Export:
     # `(slug, title, username, read_at, content_warning)`, son okunan önce.
     reading_history: list[Row[tuple[str, str, str, datetime, str | None]]]
     read_later_articles: list[Row[tuple[str, str]]]
+    # Bekleyen hatırlatmalar `(remind_at, slug, title)`, en yakın zaman önce.
+    reminders: list[Row[tuple[datetime, str, str]]]
     pinned_article: Row[tuple[str, str]] | None
     reading_progress: list[Row[tuple[str, str, int]]]
     # Listenin adı ve yazılarının `(slug, title)` değerleri.
@@ -114,6 +117,7 @@ def collect(session: Session, user: User) -> Export:
         read_articles=exports.read_articles(session, user_id),
         reading_history=reading_history.find(session, user_id),
         read_later_articles=exports.read_later_articles(session, user_id),
+        reminders=article_reminders.find_by_user(session, user_id),
         pinned_article=exports.pinned_article(session, user_id),
         reading_progress=exports.reading_progress(session, user_id),
         lists=exports.reading_lists(session, user_id),

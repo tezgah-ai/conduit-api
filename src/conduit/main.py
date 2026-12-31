@@ -4,6 +4,7 @@ from conduit.api import (
     announcements,
     article_reactions,
     article_recommendations,
+    article_reminders,
     articles,
     comments,
     health,
@@ -38,6 +39,7 @@ app.include_router(saved_searches.router, prefix=API_PREFIX)
 app.include_router(articles.router, prefix=API_PREFIX)
 app.include_router(article_recommendations.router, prefix=API_PREFIX)
 app.include_router(article_reactions.router, prefix=API_PREFIX)
+app.include_router(article_reminders.router, prefix=API_PREFIX)
 app.include_router(reading_history.router, prefix=API_PREFIX)
 app.include_router(reading_goal.router, prefix=API_PREFIX)
 app.include_router(polls.router, prefix=API_PREFIX)
