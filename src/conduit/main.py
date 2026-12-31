@@ -15,6 +15,7 @@ from conduit.api import (
     reading_goal,
     reading_history,
     reading_lists,
+    saved_searches,
     share_links,
     sitemap,
     tags,
@@ -33,6 +34,7 @@ app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(version.router, prefix=API_PREFIX)
 app.include_router(users.router, prefix=API_PREFIX)
 app.include_router(reading_lists.router, prefix=API_PREFIX)
+app.include_router(saved_searches.router, prefix=API_PREFIX)
 app.include_router(articles.router, prefix=API_PREFIX)
 app.include_router(article_recommendations.router, prefix=API_PREFIX)
 app.include_router(article_reactions.router, prefix=API_PREFIX)
