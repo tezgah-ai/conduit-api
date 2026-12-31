@@ -46,12 +46,9 @@ FIELDS = {
     "links",
     "reactions",
     "savedSearches",
-<<<<<<< HEAD
+    "followGroups",
     "askedQuestions",
     "receivedQuestions",
-=======
-    "followGroups",
->>>>>>> origin/main
 }
 LISTS = (
     "followGroups",
