@@ -312,6 +312,42 @@ def find_for_sitemap(session: Session, limit: int) -> list[Row[tuple[str, dateti
     return list(session.execute(query))
 
 
+def find_discussed(
+    session: Session, since: datetime, viewer_id: int | None, limit: int
+) -> list[Row[tuple[Article, int]]]:
+    """`since` anından bu yana en çok yorum alan yayımlanmış, silinmemiş makalelerin `(makale, sayı)` satırları.
+
+    Gizli yorum sayılmaz; sayılacak yorumu olmayan makale listede yoktur. Sıra sayıya göre çoktan aza, eşitlikte
+    yeni yayımlanan öncedir. `viewer_id` verilirse o kullanıcının engellediği ve sessize aldığı yazarların
+    makaleleri ile susturduğu etiketleri taşıyan başkasına ait makaleler sınırdan önce çıkar.
+    """
+    publish_due(session)
+    counted = (
+        select(Comment.article_id, func.count().label("comments_count"))
+        .where(Comment.created_at >= since, Comment.hidden.is_(False))
+        .group_by(Comment.article_id)
+        .subquery()
+    )
+    conditions = [Article.draft.is_(False), Article.deleted_at.is_(None)]
+    if viewer_id is not None:
+        blocked = select(Block.blocked_id).where(Block.blocker_id == viewer_id)
+        conditions += [
+            Article.author_id.not_in(blocked),
+            ~_by_muted_author(viewer_id),
+            or_(Article.author_id == viewer_id, ~_has_muted_tag(viewer_id)),
+        ]
+    # Sayı ve yazar aynı ifadede okunur; araya giren bir silme listeyi yarım bırakamaz.
+    query = (
+        select(Article, counted.c.comments_count)
+        .join(counted, counted.c.article_id == Article.id)
+        .where(*conditions)
+        .options(joinedload(Article.author))
+        .order_by(counted.c.comments_count.desc(), Article.created_at.desc(), Article.id.desc())
+        .limit(limit)
+    )
+    return list(session.execute(query))
+
+
 def find_series(session: Session, author_id: int, series_key: str) -> list[tuple[str, str]]:
     """Serinin yayımlanmış makalelerinin `(slug, title)` değerleri, eskiden yeniye.
 

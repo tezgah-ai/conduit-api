@@ -33,6 +33,9 @@ YEAR_PATTERN = re.compile(r"[0-9]{4}")
 YEARS = range(1900, 3000)
 # Etiket sayfasında gösterilen en çok yazar sayısı.
 TOP_AUTHORS_LIMIT = 5
+# "Bu hafta konuşulanlar": yorumların sayıldığı süre ve listelenen en çok yazı sayısı.
+DISCUSSED_WINDOW = timedelta(days=7)
+DISCUSSED_LIMIT = 5
 
 
 def _parse_year(value: str | None) -> int | None:
@@ -156,6 +159,14 @@ def get_random(session: Session, viewer: User | None) -> Article | None:
     # `id` sorgudan önce okunur: zamanı gelen yazıların commit'i nesneyi bayatlatır.
     viewer_id = None if viewer is None else viewer.id
     return articles.find_random(session, viewer_id)
+
+
+def discussed(session: Session, viewer: User | None) -> list[Row[tuple[Article, int]]]:
+    """Son günlerde en çok yorum alan makaleler ve yorum sayıları; `viewer`ın elediği yazılar listede yoktur."""
+    # `id` sorgudan önce okunur: zamanı gelen yazıların commit'i nesneyi bayatlatır.
+    viewer_id = None if viewer is None else viewer.id
+    since = datetime.now(UTC) - DISCUSSED_WINDOW
+    return articles.find_discussed(session, since, viewer_id, DISCUSSED_LIMIT)
 
 
 def series_of(session: Session, slug: str) -> tuple[str, list[tuple[str, str]]] | None:

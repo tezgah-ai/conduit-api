@@ -392,6 +392,19 @@ def read_random_article(
     return {"article": _article_list_response(session, [found], 1, viewer)["articles"][0]}
 
 
+# Oturum istemez; geçersiz token yok sayılır. `/articles/` altında değildir: slug'lı makaleyle çakışmaz.
+@router.get("/discussed-articles")
+def list_discussed_articles(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, list[dict[str, Any]]]:
+    viewer = users.identify(session, authorization)
+    found = articles.discussed(session, viewer)
+    # Liste öğesi biçiminde, `body` olmadan.
+    listed = _article_list_response(session, [article for article, _ in found], len(found), viewer)["articles"]
+    return {"articles": [{**item, "commentsCount": count} for item, (_, count) in zip(listed, found)]}
+
+
 # Oturum istemez.
 @router.get("/articles/{slug}/series")
 def read_series(slug: str, session: Annotated[Session, Depends(get_session)]) -> dict[str, dict[str, Any] | None]:
