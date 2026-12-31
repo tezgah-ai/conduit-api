@@ -51,6 +51,30 @@ def _comments(session: Session, found: list[Comment], viewer: User | None) -> li
     ]
 
 
+# Yalnızca isteği yapanın yorum ve cevapları.
+@router.get("/user/comments")
+def list_own_comments(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    # Kimlik kontrolü parametre doğrulamasından önce yapılır.
+    user = users.authenticate(session, authorization)
+    found, total = comments.find_own(session, user, limit, offset)
+    own = [
+        {
+            "id": row.id,
+            "body": row.body,
+            "createdAt": timestamp(row.created_at),
+            "hidden": row.hidden,
+            "article": {"slug": row.slug, "title": row.title, "author": {"username": row.username}},
+        }
+        for row in found
+    ]
+    return {"comments": own, "commentsCount": total}
+
+
 @router.post("/articles/{slug}/comments", status_code=status.HTTP_201_CREATED)
 def create_comment(
     slug: str,
