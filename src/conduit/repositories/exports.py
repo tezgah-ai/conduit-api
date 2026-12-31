@@ -10,6 +10,7 @@ from conduit.models.article import Article
 from conduit.models.article_highlight import ArticleHighlight
 from conduit.models.article_note import ArticleNote
 from conduit.models.article_reaction import ArticleReaction
+from conduit.models.author_mute import AuthorMute
 from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.comment_like import CommentLike
@@ -244,6 +245,17 @@ def followed_tags(session: Session, user_id: int) -> list[str]:
 def muted_tags(session: Session, user_id: int) -> list[str]:
     """Susturulan etiketler."""
     query = select(TagMute.tag).where(TagMute.user_id == user_id).order_by(TagMute.tag)
+    return list(session.scalars(query))
+
+
+def muted_authors(session: Session, user_id: int) -> list[str]:
+    """Sessize alınan yazarların adları."""
+    query = (
+        select(User.username)
+        .join(AuthorMute, AuthorMute.muted_id == User.id)
+        .where(AuthorMute.muter_id == user_id)
+        .order_by(User.username)
+    )
     return list(session.scalars(query))
 
 

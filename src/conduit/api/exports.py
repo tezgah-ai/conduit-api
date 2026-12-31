@@ -163,6 +163,7 @@ def export_response(export: Export) -> dict[str, Any]:
         "followers": export.followers,
         "followedTags": export.followed_tags,
         "mutedTags": export.muted_tags,
+        "mutedAuthors": export.muted_authors,
         "blockedUsers": export.blocked_users,
         "notifications": [_notification(*row) for row in export.notifications],
         "readArticles": [_reference(*row) for row in export.read_articles],
