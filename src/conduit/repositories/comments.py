@@ -1,10 +1,6 @@
-<<<<<<< HEAD
 from datetime import datetime
 
-from sqlalchemy import Row, func, or_, select
-=======
-from sqlalchemy import or_, select, update
->>>>>>> origin/main
+from sqlalchemy import Row, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from conduit.models.article import Article
