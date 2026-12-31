@@ -497,6 +497,10 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         reaction = {"reaction": {"type": "funny"}}
         assert client.put(f"/api/articles/{theirs}/reactions", headers=headers, json=reaction).status_code == 200
         _read(client, headers, theirs)
+        # `_age` her turda anı 25 saat yaklaştırır; 30 gün sonrası bütün turlarda bekleyen kalır.
+        remind_at = (datetime.now(UTC) + timedelta(days=30)).replace(microsecond=0).isoformat()
+        reminder = {"reminder": {"remindAt": remind_at}}
+        assert client.put(f"/api/articles/{theirs}/reminder", headers=headers, json=reminder).status_code == 200
         assert client.post(f"/api/articles/{theirs}/read-later", headers=headers).status_code == 200
         progress = client.put(f"/api/articles/{theirs}/progress", headers=headers, json={"progress": 40})
         assert progress.status_code == 204
