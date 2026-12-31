@@ -21,11 +21,16 @@ from conduit.repositories import (
     article_versions,
     articles,
     exports,
+<<<<<<< HEAD
     questions,
+=======
+    follow_groups,
+>>>>>>> origin/main
     reading_history,
     saved_searches,
     users,
 )
+from conduit.repositories.follow_groups import Group
 
 
 @dataclass
@@ -52,6 +57,8 @@ class Export:
     reactions: list[Row[tuple[str, str, str]]]
     following: list[str]
     followers: list[str]
+    # Yazar grupları, ilk açılan önce.
+    follow_groups: list[Group]
     followed_tags: list[str]
     muted_tags: list[str]
     muted_authors: list[str]
@@ -111,6 +118,7 @@ def collect(session: Session, user: User) -> Export:
         reactions=exports.reactions(session, user_id),
         following=exports.following(session, user_id),
         followers=exports.followers(session, user_id),
+        follow_groups=follow_groups.find(session, user_id),
         followed_tags=exports.followed_tags(session, user_id),
         muted_tags=exports.muted_tags(session, user_id),
         muted_authors=exports.muted_authors(session, user_id),
