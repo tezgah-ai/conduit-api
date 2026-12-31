@@ -222,6 +222,28 @@ def find_next(session: Session, current: Article, excluded_ids: set[int], viewer
     return found or session.scalars(query).one_or_none()
 
 
+def find_random(session: Session, viewer_id: int | None) -> Article | None:
+    """Yayımlanmış, silinmemiş makalelerden eşit olasılıkla seçilen biri; aday yoksa `None`.
+
+    `viewer_id` verilirse o kullanıcının kendi ve okuduğu makaleleri, engellediği kullanıcıların ve
+    susturduğu etiketlerin makaleleri aday değildir.
+    """
+    publish_due(session)
+    conditions = [Article.draft.is_(False), Article.deleted_at.is_(None)]
+    if viewer_id is not None:
+        read = select(ArticleRead.article_id).where(ArticleRead.user_id == viewer_id)
+        blocked = select(Block.blocked_id).where(Block.blocker_id == viewer_id)
+        conditions += [
+            Article.author_id != viewer_id,
+            Article.id.not_in(read),
+            Article.author_id.not_in(blocked),
+            ~_has_muted_tag(viewer_id),
+        ]
+    # Yazar aynı ifadede okunur; araya giren bir silme makaleyi yazarsız bırakamaz.
+    query = select(Article).where(*conditions).options(joinedload(Article.author)).order_by(func.random()).limit(1)
+    return session.scalars(query).one_or_none()
+
+
 def find_for_sitemap(session: Session, limit: int) -> list[Row[tuple[str, datetime]]]:
     """Yayımlanmış, silinmemiş makalelerin `(slug, updated_at)` satırları, yeni yayımlanan önce; en çok `limit` satır."""
     publish_due(session)

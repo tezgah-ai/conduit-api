@@ -378,6 +378,20 @@ def read_next_article(
     return {"article": _article_list_response(session, [found], 1, viewer)["articles"][0]}
 
 
+# Oturum istemez; geçersiz token yok sayılır. `/articles/` altında değildir: `random` slug'lı makaleyle çakışmaz.
+@router.get("/random-article")
+def read_random_article(
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any] | None]:
+    viewer = users.identify(session, authorization)
+    found = articles.get_random(session, viewer)
+    if found is None:
+        return {"article": None}
+    # Liste öğesi biçiminde, `body` olmadan.
+    return {"article": _article_list_response(session, [found], 1, viewer)["articles"][0]}
+
+
 # Oturum istemez.
 @router.get("/articles/{slug}/series")
 def read_series(slug: str, session: Annotated[Session, Depends(get_session)]) -> dict[str, dict[str, Any] | None]:
