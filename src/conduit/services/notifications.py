@@ -162,6 +162,19 @@ def mentioned(
         notifications.add(session, recipient_id, comment.author_id, "mention", comment.article_id, comment.id)
 
 
+def picked(session: Session, comment: Comment, picker_id: int) -> None:
+    """Seçilen yorumun sahibine `pick` bildirimi.
+
+    Kendi yorumunu seçmek ve sahibi seçeni engellemiş yorumu seçmek bildirilmez.
+    """
+    if comment.author_id != picker_id and not blocks.is_blocking(session, comment.author_id, picker_id):
+        notifications.add(session, comment.author_id, picker_id, "pick", comment.article_id, comment.id)
+
+
+def unpicked(session: Session, comment_id: int) -> None:
+    notifications.remove_pick(session, comment_id)
+
+
 def unfollowed(session: Session, follower: User, followed_user: User) -> None:
     notifications.remove_follow(session, followed_user.id, follower.id)
 

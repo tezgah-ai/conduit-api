@@ -30,6 +30,7 @@ FIELDS = {
     "likedComments",
     "followedTags",
     "mutedTags",
+    "mutedAuthors",
     "notificationPreferences",
     "lists",
     "commentReports",
@@ -44,8 +45,11 @@ FIELDS = {
     "weeklyReadingGoal",
     "links",
     "reactions",
+    "savedSearches",
 }
 LISTS = (
+    "savedSearches",
+    "mutedAuthors",
     "links",
     "reactions",
     "recommendations",
@@ -500,7 +504,8 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         assert saved.status_code == 201
         _follow(client, headers, name)
         _follow(client, other, "ali")
-        recommendation = {"recommendation": {"recipient": name}}
+        assert client.post(f"/api/profiles/{name}/mute", headers=headers).status_code == 200
+        recommendation ={"recommendation": {"recipient": name}}
         sent = client.post(f"/api/articles/{theirs}/recommendations", headers=headers, json=recommendation)
         assert sent.status_code == 201
         _comment(client, other, own)
@@ -525,6 +530,8 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         # Liste her turda yenisiyle değiştirilir; en çok 5 adres kaydedilebilir.
         links = [{"name": f"adres {i}", "url": f"https://example.com/{i}"} for i in range(min(number + 1, 5))]
         assert client.put("/api/user", headers=headers, json={"user": {"links": links}}).status_code == 200
+        search = {"savedSearch": {"name": f"arama {number}", "q": "golang"}}
+        assert client.post("/api/user/saved-searches", headers=headers, json=search).status_code == 201
         # 24 saatlik sınır: sonraki turda yeniden duyuru yayımlanabilsin.
         _age(connection, timedelta(hours=25))
 
