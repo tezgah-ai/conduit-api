@@ -151,6 +151,13 @@ def get_next(session: Session, slug: str, previous: str | None, viewer: User | N
     return articles.find_next(session, current, excluded, None if viewer is None else viewer.id)
 
 
+def get_random(session: Session, viewer: User | None) -> Article | None:
+    """`viewer`a rastgele seçilen yayımlanmış makale; aday yoksa `None`."""
+    # `id` sorgudan önce okunur: zamanı gelen yazıların commit'i nesneyi bayatlatır.
+    viewer_id = None if viewer is None else viewer.id
+    return articles.find_random(session, viewer_id)
+
+
 def series_of(session: Session, slug: str) -> tuple[str, list[tuple[str, str]]] | None:
     """`slug` makalesinin seri adı ve serinin yayımlanmış yazılarının `(slug, title)` değerleri, eskiden yeniye.
 
