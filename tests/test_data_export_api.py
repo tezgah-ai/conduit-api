@@ -46,8 +46,10 @@ FIELDS = {
     "links",
     "reactions",
     "savedSearches",
+    "reminders",
 }
 LISTS = (
+    "reminders",
     "savedSearches",
     "mutedAuthors",
     "links",
