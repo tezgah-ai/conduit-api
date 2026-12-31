@@ -9,6 +9,7 @@ from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.favorite import Favorite
 from conduit.models.follow import Follow
+from conduit.models.follow_group import FollowGroupMember
 from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
@@ -250,6 +251,24 @@ def find_in_reading_list(session: Session, list_id: int, limit: int, offset: int
     conditions = [Article.draft.is_(False), Article.id.in_(select(ReadingListItem.article_id).where(own))]
     added_at = select(ReadingListItem.created_at).where(own, ReadingListItem.article_id == Article.id)
     return _page(session, conditions, limit, offset, newest_by=added_at.scalar_subquery())
+
+
+def find_in_follow_group(
+    session: Session, follower_id: int, group_id: int, limit: int, offset: int
+) -> tuple[list[Article], int]:
+    """`follower_id` kullanıcısının `group_id` grubundaki yazarların yayımlanmış makaleleri, en yeni önce.
+
+    Kişisel akışta gizlenen sessize alınmış yazarların ve susturulan etiketlerin makaleleri burada da yoktur.
+    Dilim ve toplam `find` gibidir.
+    """
+    members = select(FollowGroupMember.followed_id).where(FollowGroupMember.group_id == group_id)
+    conditions = [
+        Article.draft.is_(False),
+        Article.author_id.in_(members),
+        ~_has_muted_tag(follower_id),
+        ~_by_muted_author(follower_id),
+    ]
+    return _page(session, conditions, limit, offset)
 
 
 def find_next(session: Session, current: Article, excluded_ids: set[int], viewer_id: int | None) -> Article | None:
