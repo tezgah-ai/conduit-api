@@ -2,6 +2,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from conduit.api.article_reminders import reminder
 from conduit.api.formats import timestamp
 from conduit.api.saved_searches import saved_search_values
 from conduit.models.announcement import Announcement
@@ -174,6 +175,7 @@ def export_response(export: Export) -> dict[str, Any]:
         "keepReadingHistory": export.keep_reading_history,
         "weeklyReadingGoal": export.weekly_reading_goal,
         "readLaterArticles": [_reference(*row) for row in export.read_later_articles],
+        "reminders": [reminder(*row) for row in export.reminders],
         "pinnedArticle": None if pinned is None else _reference(*pinned),
         "readingProgress": [_progress(*row) for row in export.reading_progress],
         "lists": [_reading_list(*row) for row in export.lists],

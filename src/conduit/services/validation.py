@@ -1,7 +1,7 @@
 """Request gövdesindeki `user`, `article` ve `comment` nesnelerinin ve liste parametrelerinin doğrulaması."""
 import re
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -39,6 +39,8 @@ MAX_ID = 2**31 - 1
 MAX_READING_GOAL = 100
 
 DEFAULT_LIMIT = 20
+# Hatırlatma en çok bu kadar ileriye kurulabilir.
+MAX_REMINDER_AHEAD = timedelta(days=366)
 # Oturumsuz okuyucu kimliğinin en fazla karakter sayısı.
 MAX_READER_ID_LENGTH = 64
 # Okuma ilerlemesi yüzdesinin en büyük değeri.
@@ -509,6 +511,17 @@ def validate_article_create(body: Any) -> dict[str, Any]:
         fields["draft"] = True
     fields.setdefault("draft", False)
     return fields
+
+
+def validate_reminder(body: Any) -> datetime:
+    """`reminder.remindAt`in UTC hali; eksikse ya da gelecekteki en çok 366 günlük bir an değilse 422 üretir."""
+    value = _object(body, "reminder").get("remindAt")
+    if value is None or value == "":
+        raise ApiError(422, {"remindAt": [BLANK]})
+    moment = _future_datetime(value)
+    if moment is None or moment > datetime.now(UTC) + MAX_REMINDER_AHEAD:
+        raise ApiError(422, {"remindAt": [INVALID]})
+    return moment
 
 
 def validate_reader_id(body: Any) -> str:
