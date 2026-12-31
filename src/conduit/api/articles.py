@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, Query, Response, status
@@ -5,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from conduit.api.formats import author_profile, timestamp
 from conduit.api.reading_lists import list_summary
+from conduit.core.clock import get_now
 from conduit.core.database import get_session
 from conduit.core.retry import RetryOnDeletedRoute
 from conduit.models.article import KEPT_FOR, Article
@@ -351,10 +353,12 @@ def record_read(
     session: Annotated[Session, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
     body: Annotated[Any, Body()] = None,
+    # `None` yalnızca imza içindir: değeri dependency verir.
+    now: Annotated[datetime, Depends(get_now)] = None,
 ) -> Response:
     # Sıra: yayımlanmış makale, kimlik, `readerId`. Oturum istemez; geçersiz token yok sayılır.
     article = articles.get_published(session, slug)
-    reads.record(session, article, users.identify(session, authorization), body)
+    reads.record(session, article, users.identify(session, authorization), body, now)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

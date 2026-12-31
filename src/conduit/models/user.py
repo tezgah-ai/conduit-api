@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy import Index, Text, false, func, text, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -5,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from conduit.models import Base
 
 # Açılıp kapatılabilen bildirim türleri; her birinin `notify_<tür>` sütunu vardır.
-NOTIFICATION_TYPES = ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation")
+NOTIFICATION_TYPES = ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation", "goal")
 
 
 class User(Base):
@@ -31,6 +33,9 @@ class User(Base):
     notify_article: Mapped[bool] = mapped_column(default=True, server_default=true())
     notify_announcement: Mapped[bool] = mapped_column(default=True, server_default=true())
     notify_recommendation: Mapped[bool] = mapped_column(default=True, server_default=true())
+    notify_goal: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Son `goal` bildiriminin haftasının Pazartesi günü; hiç bildirim oluşmadıysa boştur.
+    goal_notified_week: Mapped[date | None]
 
     @property
     def notification_preferences(self) -> dict[str, bool]:

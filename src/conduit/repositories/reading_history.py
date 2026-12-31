@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import Row, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -9,16 +9,14 @@ from conduit.models.reading_history import ReadingHistory
 from conduit.models.user import User
 
 
-def save(session: Session, user_id: int, article_id: int) -> None:
-    """Kaydı ekler; varsa (aynı anda gelen istek dahil) okunma zamanını günceller."""
-    now = datetime.now(UTC)
+def save(session: Session, user_id: int, article_id: int, now: datetime) -> None:
+    """Kaydı ekler; varsa (aynı anda gelen istek dahil) okunma zamanını günceller. Commit etmez."""
     query = insert(ReadingHistory).values(user_id=user_id, article_id=article_id, read_at=now)
     session.execute(
         query.on_conflict_do_update(
             index_elements=[ReadingHistory.user_id, ReadingHistory.article_id], set_={"read_at": now}
         )
     )
-    session.commit()
 
 
 def find(

@@ -2,6 +2,8 @@
 
 Eylemlere bağlı oluşturma ve silme fonksiyonları commit etmez: çağıran, eylemle birlikte commit eder.
 """
+from datetime import date
+
 from sqlalchemy.orm import Session
 
 from conduit.models.announcement import Announcement
@@ -59,6 +61,15 @@ def announced(session: Session, announcement: Announcement) -> None:
 
 def announcement_deleted(session: Session, announcement: Announcement) -> None:
     notifications.remove_announcement(session, announcement.id)
+
+
+def goal_reached(session: Session, user: User, before: int, after: int, week: date) -> None:
+    """Haftalık sayıyı hedefin altından hedefe çıkaran okumanın bildirimi; haftada en çok bir kez.
+
+    Kullanıcı satırı çağıranca kilitlenmiş olmalıdır.
+    """
+    if notifications.add_for_goal(session, user.id, before, after, week):
+        user.goal_notified_week = week
 
 
 def followed(session: Session, follower: User, followed_user: User) -> None:

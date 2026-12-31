@@ -1,3 +1,5 @@
+from datetime import UTC, date, datetime
+
 from sqlalchemy import ColumnElement, and_, delete, exists, false, func, literal, select, union, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -32,6 +34,25 @@ def add(
         recommendation_id=recommendation_id,
     )
     session.execute(query.on_conflict_do_nothing())
+
+
+def add_for_goal(session: Session, user_id: int, before: int, after: int, week: date) -> bool:
+    """Haftalık sayı `before`dan `after`a çıkarken hedefe ulaşıldıysa `goal` bildirimi yazar; tek sorgu.
+
+    Hedef yoksa, `goal` türü kapalıysa ya da `week` haftasının bildirimi oluşturulduysa yazmaz.
+    Yazdıysa `True` döner. Commit etmez.
+    """
+    created_at = literal(datetime.now(UTC), Notification.created_at.type)
+    rows = select(User.id, User.id, literal("goal"), created_at, false()).where(
+        User.id == user_id,
+        User.notify_goal.is_(True),
+        User.weekly_reading_goal > before,
+        User.weekly_reading_goal <= after,
+        User.goal_notified_week.is_distinct_from(week),
+    )
+    columns = ["recipient_id", "actor_id", "type", "created_at", "read"]
+    query = insert(Notification).from_select(columns, rows).returning(Notification.id)
+    return session.scalars(query).first() is not None
 
 
 def add_for_followers(session: Session, article_ids: list[int]) -> None:
