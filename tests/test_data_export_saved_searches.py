@@ -28,8 +28,8 @@ def test_export_has_own_saved_searches_oldest_first(client, record_property):
     _create(client, ali, "A", "rust")
 
     assert _export(client, ali)["savedSearches"] == [
-        {"name": "B", "q": "golang", "period": "week", "sort": "favorites"},
-        {"name": "A", "q": "rust", "period": None, "sort": None},
+        {"name": "B", "q": "golang", "period": "week", "sort": "favorites", "notify": False},
+        {"name": "A", "q": "rust", "period": None, "sort": None, "notify": False},
     ]
     assert _export(client, veli)["savedSearches"] == []
 

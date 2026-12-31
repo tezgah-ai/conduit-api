@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime
 
-from sqlalchemy import ColumnElement, and_, delete, exists, false, func, literal, select, union, update
+from sqlalchemy import ColumnElement, and_, delete, exists, false, func, literal, or_, select, union, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -80,6 +80,35 @@ def add_for_followers(session: Session, article_ids: list[int]) -> None:
         .join(Article, Article.id == recipients.c.article_id)
         .join(User, User.id == recipients.c.follower_id)
         .where(User.notify_article.is_(True))
+        .with_for_update(read=True, key_share=True, of=User)
+    )
+    columns = ["recipient_id", "actor_id", "type", "article_id", "created_at", "read"]
+    session.execute(insert(Notification).from_select(columns, rows).on_conflict_do_nothing())
+
+
+def add_for_searches(session: Session, article_ids: list[int], has_matching_search: ColumnElement[bool]) -> None:
+    """Her makale için, ona uyan açık araması olan kullanıcılara `search` bildirimi yazar; tek sorgu.
+
+    `has_matching_search`, `Article` ve `User` satırlarına bağlı eşleşme koşuludur. Yazarın kendisi, o makalenin
+    `article` bildirimini alan ve yazarla arasında iki yönden birinde engel olan kullanıcı atlanır; bu yüzden
+    `add_for_followers`tan sonra çağrılır. `created_at`, kilit ve transaction kuralları onunkilerle aynıdır.
+    """
+    followed = exists().where(
+        Notification.type == "article",
+        Notification.recipient_id == User.id,
+        Notification.article_id == Article.id,
+    )
+    blocked = exists().where(
+        or_(
+            and_(Block.blocker_id == User.id, Block.blocked_id == Article.author_id),
+            and_(Block.blocker_id == Article.author_id, Block.blocked_id == User.id),
+        )
+    )
+    rows = (
+        select(User.id, Article.author_id, literal("search"), Article.id, Article.created_at, false())
+        .select_from(Article)
+        .join(User, User.id != Article.author_id)
+        .where(Article.id.in_(article_ids), has_matching_search, ~followed, ~blocked)
         .with_for_update(read=True, key_share=True, of=User)
     )
     columns = ["recipient_id", "actor_id", "type", "article_id", "created_at", "read"]

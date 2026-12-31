@@ -13,6 +13,7 @@ from conduit.models.pin import Pin
 from conduit.models.read import ArticleRead
 from conduit.models.read_later import ReadLater
 from conduit.models.reading_list import ReadingListItem
+from conduit.models.saved_search import SavedSearch
 from conduit.models.series_follow import SeriesFollow
 from conduit.models.tag_follow import TagFollow
 from conduit.models.tag_mute import TagMute
@@ -21,6 +22,8 @@ from conduit.repositories import notifications
 
 # Yazı yılı Türkiye saatine göredir: yaz saati uygulanmaz, fark sabit UTC+3'tür.
 TURKEY_OFFSET = timedelta(hours=3)
+# `str.split()`in ayırdığı boşluk karakterleri: kayıtlı aramanın metni veritabanında da aynı kelimelere bölünür.
+WHITESPACE = "[\t\n\u000b\f\r\u001c-\u001f \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+"
 
 
 def purge_expired(session: Session) -> None:
@@ -49,7 +52,7 @@ def publish_due(session: Session) -> None:
     )
     published = list(session.scalars(query.returning(Article.id)))
     if published:
-        notifications.add_for_followers(session, published)
+        _notify_published(session, published)
         session.commit()
 
 
@@ -103,19 +106,47 @@ def lock_reference(session: Session, article_id: int) -> bool:
     return session.scalars(query).one_or_none() is not None
 
 
-def _contains_word(word: str) -> ColumnElement[bool]:
+def _contains_word(word: str | ColumnElement[str]) -> ColumnElement[bool]:
     """`word` başlık, açıklama, gövde ya da etiketlerden birinde büyük/küçük harfe bakılmadan geçiyor mu?
 
-    `autoescape`, kelimedeki `LIKE` özel karakterlerini düz metin yapar.
+    `word` düz metin ya da sorgudaki bir sütundur; ikisinde de `LIKE` özel karakterleri düz metindir.
     """
+
+    def contains(text: ColumnElement[str]) -> ColumnElement[bool]:
+        if isinstance(word, str):
+            return text.icontains(word, autoescape=True)
+        # `autoescape` yalnızca düz metinde çalışır; `strpos` özel karakter tanımaz.
+        return func.strpos(func.lower(text), func.lower(word)) > 0
+
     # Her etikete ayrı bakılır; kelime iki etikete yayılarak eşleşmez.
     tag = func.unnest(Article.tag_list).column_valued("tag")
     return or_(
-        Article.title.icontains(word, autoescape=True),
-        Article.description.icontains(word, autoescape=True),
-        Article.body.icontains(word, autoescape=True),
-        select(tag).where(tag.icontains(word, autoescape=True)).exists(),
+        contains(Article.title),
+        contains(Article.description),
+        contains(Article.body),
+        select(tag).where(contains(tag)).exists(),
     )
+
+
+def _has_matching_search() -> ColumnElement[bool]:
+    """`User` kullanıcısının `Article` makalesine uyan, bildirimi açık bir kayıtlı araması var mı?
+
+    Makale aramasındaki gibi metnin her kelimesi geçmelidir; `period` ve `sort` yeni makaleyi elemez.
+    """
+    word = func.regexp_split_to_table(SavedSearch.q, WHITESPACE).column_valued("word")
+    missing = select(word).where(word != "", ~_contains_word(word)).correlate(Article, SavedSearch).exists()
+    return (
+        select(SavedSearch.id)
+        .where(SavedSearch.user_id == User.id, SavedSearch.notify.is_(True), ~missing)
+        .correlate(Article, User)
+        .exists()
+    )
+
+
+def _notify_published(session: Session, article_ids: list[int]) -> None:
+    """Yeni yayımlanan makalelerin bildirimleri; commit etmez."""
+    notifications.add_for_followers(session, article_ids)
+    notifications.add_for_searches(session, article_ids, _has_matching_search())
 
 
 def _has_muted_tag(user_id: int) -> ColumnElement[bool]:
@@ -425,22 +456,22 @@ def count_by_year(session: Session, author_id: int) -> list[tuple[int, int]]:
 
 
 def add(session: Session, article: Article) -> None:
-    """Yayımlanmış makale takipçilere aynı transaction'da bildirilir; taslak bildirilmez.
+    """Yayımlanmış makalenin bildirimleri aynı transaction'da yazılır; taslak bildirilmez.
 
     Commit sonrası nesne yeniden okunmaz: okuma başarısız olursa istek baştan çalışıp ikinci kez yazardı.
     """
     session.add(article)
     session.flush()
     if not article.draft:
-        notifications.add_for_followers(session, [article.id])
+        _notify_published(session, [article.id])
     session.expire_on_commit = False
     session.commit()
 
 
 def publish(session: Session, article: Article) -> None:
-    """Taslaktan yayıma geçen makaleyi ve takipçi bildirimlerini birlikte kalıcı yapar."""
+    """Taslaktan yayıma geçen makaleyi ve yayım bildirimlerini birlikte kalıcı yapar."""
     session.flush()
-    notifications.add_for_followers(session, [article.id])
+    _notify_published(session, [article.id])
     session.commit()
 
 

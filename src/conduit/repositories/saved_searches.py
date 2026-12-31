@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from conduit.models.saved_search import SavedSearch
 
 # Dışarıya verilen değerler.
-COLUMNS = (SavedSearch.id, SavedSearch.name, SavedSearch.q, SavedSearch.period, SavedSearch.sort)
+COLUMNS = (SavedSearch.id, SavedSearch.name, SavedSearch.q, SavedSearch.period, SavedSearch.sort, SavedSearch.notify)
 
 
 def _of_user(user_id: int) -> Select:
@@ -44,6 +44,14 @@ def rename(session: Session, user_id: int, search_id: int, name: str, name_key: 
     """Commit eder. Kullanıcının böyle bir araması yoksa `None`."""
     query = update(SavedSearch).where(SavedSearch.id == search_id, SavedSearch.user_id == user_id)
     row = session.execute(query.values(name=name, name_key=name_key).returning(*COLUMNS)).one_or_none()
+    session.commit()
+    return row
+
+
+def set_notify(session: Session, user_id: int, search_id: int, notify: bool) -> Row | None:
+    """Commit eder. Kullanıcının böyle bir araması yoksa `None`."""
+    query = update(SavedSearch).where(SavedSearch.id == search_id, SavedSearch.user_id == user_id)
+    row = session.execute(query.values(notify=notify).returning(*COLUMNS)).one_or_none()
     session.commit()
     return row
 
