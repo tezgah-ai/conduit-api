@@ -31,6 +31,9 @@ MAX_HIGHLIGHT_LENGTH = 1000
 MAX_OCCURRENCE = 1_000_000
 # Duyurunun kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_ANNOUNCEMENT_LENGTH = 280
+# Yazara sorunun ve cevabın kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_ASKED_LENGTH = 280
+MAX_ANSWER_LENGTH = 1000
 # Yazı önerisi notunun kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_RECOMMENDATION_NOTE_LENGTH = 280
 # PostgreSQL `integer` birincil anahtarın en büyük değeri.
@@ -262,6 +265,32 @@ def validate_announcement_body(body: Any) -> str:
     return value
 
 
+def validate_question_author(body: Any) -> str:
+    """Gövdedeki `question.author`, gönderildiği gibi; eksik, boş ya da string değilse 422 üretir."""
+    value = _object(body, "question").get("author")
+    error = _required_error("author", value)
+    if error:
+        raise ApiError(422, {"author": [error]})
+    return value
+
+
+def _question_text(body: Any, field: str, max_length: int) -> str:
+    value, error = _stripped_text(field, _object(body, "question").get(field), max_length)
+    if error:
+        raise ApiError(422, {field: [error]})
+    return value
+
+
+def validate_question_body(body: Any) -> str:
+    """Gövdedeki `question.body`nin kenar boşluğu atılmış hali; hatalıysa 422 üretir."""
+    return _question_text(body, "body", MAX_ASKED_LENGTH)
+
+
+def validate_question_answer(body: Any) -> str:
+    """Gövdedeki `question.answer`ın kenar boşluğu atılmış hali; hatalıysa 422 üretir."""
+    return _question_text(body, "answer", MAX_ANSWER_LENGTH)
+
+
 def validate_highlight(body: Any) -> tuple[str, int]:
     """Gövdedeki `highlight.text` (gönderildiği gibi) ve `highlight.occurrence`; hatalıysa 422 üretir."""
     highlight = _object(body, "highlight")
@@ -332,7 +361,8 @@ def require_user_fields(body: Any, fields: tuple[str, ...], limit_length: bool =
 def validate_user_update(body: Any) -> dict[str, Any]:
     """Yalnızca gönderilen alanları döner; hatalı alan varsa 422 üretir.
 
-    `bio` ve `image` için boş string ve `null` değeri `None` olur. `hideCovers`, `hide_covers` adıyla döner.
+    `bio` ve `image` için boş string ve `null` değeri `None` olur. `hideCovers`, `hide_covers`; `acceptsQuestions`,
+    `accepts_questions` adıyla döner.
     `notificationPreferences` içinde gönderilen türler `notify_<tür>` adıyla döner; bilinmeyen anahtarlar atlanır.
     `links` kenar boşluğu atılmış `{name, url}` listesidir.
     """
@@ -359,12 +389,14 @@ def validate_user_update(body: Any) -> dict[str, Any]:
             errors[field] = [INVALID]
         else:
             fields[field] = value
-    if "hideCovers" in user:
-        value = user["hideCovers"]
+    for field, column in (("hideCovers", "hide_covers"), ("acceptsQuestions", "accepts_questions")):
+        if field not in user:
+            continue
+        value = user[field]
         if isinstance(value, bool):
-            fields["hide_covers"] = value
+            fields[column] = value
         else:
-            errors["hideCovers"] = [INVALID]
+            errors[field] = [INVALID]
     if "notificationPreferences" in user:
         value = user["notificationPreferences"]
         sent = {k: value[k] for k in NOTIFICATION_TYPES if k in value} if isinstance(value, dict) else None

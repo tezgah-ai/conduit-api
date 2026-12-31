@@ -11,6 +11,7 @@ from conduit.api import (
     password_resets,
     polls,
     profiles,
+    questions,
     rss,
     reading_goal,
     reading_history,
@@ -49,6 +50,7 @@ app.include_router(comments.router, prefix=API_PREFIX)
 app.include_router(typo_suggestions.router, prefix=API_PREFIX)
 app.include_router(profiles.router, prefix=API_PREFIX)
 app.include_router(announcements.router, prefix=API_PREFIX)
+app.include_router(questions.router, prefix=API_PREFIX)
 app.include_router(notifications.router, prefix=API_PREFIX)
 app.include_router(password_resets.router, prefix=API_PREFIX)
 app.include_router(test_mails.router, prefix=API_PREFIX)

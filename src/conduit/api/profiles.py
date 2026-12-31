@@ -14,7 +14,7 @@ router = APIRouter(route_class=RetryOnDeletedRoute)
 
 def _profile_response(session: Session, viewer: User | None, user: User) -> dict[str, dict[str, Any]]:
     profile = author_profile(user, follows.is_following(session, viewer, user))
-    # Adresler, sayı, engel ve sessize alma durumu ile ortak takipçiler yalnızca profil cevabında bulunur;
+    # Adresler, sayı, soru tercihi, engel ve sessize alma durumu ile ortak takipçiler yalnızca profil cevabında bulunur;
     # `author` nesnelerine eklenmez.
     followers = follows.followers_count(session, user)
     blocking = blocks.is_blocking(session, viewer, user)
@@ -22,6 +22,7 @@ def _profile_response(session: Session, viewer: User | None, user: User) -> dict
     count, usernames = follows.common_followers(session, viewer, user)
     common = {"count": count, "usernames": usernames}
     extra = {"links": user.links, "followersCount": followers, "blocking": blocking, "muted": muted}
+    extra["acceptsQuestions"] = user.accepts_questions
     return {"profile": {**profile, **extra, "commonFollowers": common}}
 
 

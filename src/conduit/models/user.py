@@ -23,6 +23,7 @@ class User(Base):
     links: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     hide_covers: Mapped[bool] = mapped_column(default=False, server_default=false())
     keep_reading_history: Mapped[bool] = mapped_column(default=True, server_default=true())
+    accepts_questions: Mapped[bool] = mapped_column(default=True, server_default=true())
     # Haftada okunmak istenen yazı sayısı; hedef yoksa boştur.
     weekly_reading_goal: Mapped[int | None]
     notify_follow: Mapped[bool] = mapped_column(default=True, server_default=true())
