@@ -30,6 +30,7 @@ FIELDS = {
     "likedComments",
     "followedTags",
     "mutedTags",
+    "mutedAuthors",
     "notificationPreferences",
     "lists",
     "commentReports",
@@ -46,6 +47,7 @@ FIELDS = {
     "reactions",
 }
 LISTS = (
+    "mutedAuthors",
     "links",
     "reactions",
     "recommendations",
