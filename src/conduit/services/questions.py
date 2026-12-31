@@ -75,15 +75,22 @@ def _lock_received(session: Session, author: User, question_id: str) -> Question
     return question
 
 
-def answer(session: Session, author: User, question_id: str, body: Any) -> None:
-    """Cevabı ve soranın bildirimini tek transaction'da yazar; soru bir kez cevaplanır."""
+def answer(session: Session, author: User, question_id: str, body: Any) -> Question:
+    """Cevabı ve soranın bildirimini tek transaction'da yazar; soru bir kez cevaplanır.
+
+    Dönen nesne ve soranı session'a bağlı değildir: commit sonrası yeniden okuma yapılmaz.
+    """
     question = _lock_received(session, author, question_id)
     if question.answered_at is not None:
         raise _refused(422, "already answered")
     question.answer = validate_question_answer(body)
     question.answered_at = datetime.now(UTC)
     notifications.answered(session, question)
+    session.flush()
+    session.expunge(question.asker)
+    session.expunge(question)
     session.commit()
+    return question
 
 
 def delete(session: Session, author: User, question_id: str) -> None:

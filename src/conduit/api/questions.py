@@ -68,10 +68,9 @@ def answer_question(
     session: Annotated[Session, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
     body: Annotated[Any, Body()] = None,
-) -> Response:
+) -> dict[str, Any]:
     user = users.authenticate(session, authorization)
-    questions.answer(session, user, question_id, body)
-    return Response(status_code=status.HTTP_200_OK)
+    return {"question": _answered(questions.answer(session, user, question_id, body))}
 
 
 @router.delete("/questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
