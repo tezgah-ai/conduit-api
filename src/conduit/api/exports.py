@@ -162,6 +162,7 @@ def export_response(export: Export) -> dict[str, Any]:
         "reactions": [_reaction(*row) for row in export.reactions],
         "following": export.following,
         "followers": export.followers,
+        "followGroups": [{"name": group.name, "authors": group.authors} for group in export.follow_groups],
         "followedTags": export.followed_tags,
         "mutedTags": export.muted_tags,
         "mutedAuthors": export.muted_authors,

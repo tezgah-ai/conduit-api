@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -18,6 +19,7 @@ from conduit.services import (
     article_notes,
     articles,
     favorites,
+    follow_groups,
     follows,
     list_share_links,
     read_later,
@@ -206,6 +208,20 @@ def list_reading_list_articles(
     user = users.authenticate(session, authorization)
     found, page, total = reading_lists.find_articles(session, user, list_id, limit, offset)
     return {"list": list_summary(found), **_article_list_response(session, page, total, user)}
+
+
+@router.get("/user/groups/{group_id}/articles")
+def list_follow_group_articles(
+    group_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    limit: str | None = None,
+    offset: str | None = None,
+) -> dict[str, Any]:
+    # Sıra: kimlik, grup sahipliği, parametreler.
+    user = users.authenticate(session, authorization)
+    found, page, total = follow_groups.find_articles(session, user, group_id, limit, offset)
+    return {"group": asdict(found), **_article_list_response(session, page, total, user)}
 
 
 # Oturum istemez; `Authorization` header'ı okunmaz. Makaleler oturumsuz makale listesi biçimindedir.
