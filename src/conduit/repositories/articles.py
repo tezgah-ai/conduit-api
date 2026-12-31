@@ -4,6 +4,7 @@ from sqlalchemy import ColumnElement, Row, ScalarSelect, any_, case, delete, fun
 from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload, selectinload
 
 from conduit.models.article import KEPT_FOR, Article, ArticleSlug
+from conduit.models.author_mute import AuthorMute
 from conduit.models.block import Block
 from conduit.models.comment import Comment
 from conduit.models.favorite import Favorite
@@ -79,6 +80,19 @@ def lock(session: Session, article_id: int) -> Article | None:
     return session.scalars(query).one_or_none()
 
 
+def lock_for_pick(session: Session, article_id: int) -> bool:
+    """Makalenin yorum seçme istekleri sıraya girer; makale silinmişse `False`.
+
+    Makaleye yorum gibi kayıtların bağlanmasını (`FOR KEY SHARE`) bekletmez.
+    """
+    query = (
+        select(Article.id)
+        .where(Article.id == article_id, Article.deleted_at.is_(None))
+        .with_for_update(key_share=True)
+    )
+    return session.scalars(query).one_or_none() is not None
+
+
 def lock_reference(session: Session, article_id: int) -> bool:
     """Makaleyi transaction sonuna kadar kalıcı silinemez yapar; makale silinmişse `False`."""
     query = (
@@ -109,6 +123,12 @@ def _has_muted_tag(user_id: int) -> ColumnElement[bool]:
     return select(TagMute.tag).where(TagMute.user_id == user_id, TagMute.tag == any_(Article.tag_list)).exists()
 
 
+def _by_muted_author(user_id: int) -> ColumnElement[bool]:
+    """Makalenin yazarını `user_id` kullanıcısı sessize almış mı?"""
+    own = AuthorMute.muter_id == user_id
+    return select(AuthorMute.muted_id).where(own, AuthorMute.muted_id == Article.author_id).exists()
+
+
 def find(
     session: Session,
     tag: str | None,
@@ -129,7 +149,8 @@ def find(
     `pinned_first` ise sabit makale bu sıranın önüne geçer.
     `since` verilirse yalnızca `created_at` değeri o andan eski olmayanlar listelenir ve sayılır.
     `year` verilirse yalnızca `created_at` değeri Türkiye saatine göre o yılda olanlar listelenir ve sayılır.
-    `hide_muted_of` verilirse o kullanıcının susturduğu etiketleri taşıyan makaleler çıkar; kendi makaleleri kalır.
+    `hide_muted_of` verilirse o kullanıcının susturduğu etiketleri taşıyan ve sessize aldığı yazarların makaleleri
+    çıkar; kendi makaleleri kalır.
     """
     conditions = [Article.draft.is_(False)]
     if tag is not None:
@@ -148,13 +169,15 @@ def find(
         conditions.append(Article.created_at < datetime(year + 1, 1, 1, tzinfo=turkey))
     if hide_muted_of is not None:
         conditions.append(or_(Article.author_id == hide_muted_of, ~_has_muted_tag(hide_muted_of)))
+        conditions.append(~_by_muted_author(hide_muted_of))
     return _page(session, conditions, limit, offset, by_favorites=by_favorites, pinned_first=pinned_first)
 
 
 def find_by_followed(session: Session, follower_id: int, limit: int, offset: int) -> tuple[list[Article], int]:
     """`follower_id` kullanıcısının takip ettiği yazarların ya da etiketlerin yayımlanmış makaleleri.
 
-    Kendi makaleleri, engellediği kullanıcıların ve susturduğu etiketlerin makaleleri dahil değildir.
+    Kendi makaleleri, engellediği kullanıcıların, sessize aldığı yazarların ve susturduğu etiketlerin makaleleri dahil
+    değildir.
     Dilim ve toplam `find` gibidir.
     """
     followed = select(Follow.followed_id).where(Follow.follower_id == follower_id)
@@ -171,6 +194,7 @@ def find_by_followed(session: Session, follower_id: int, limit: int, offset: int
         Article.author_id != follower_id,
         Article.author_id.not_in(blocked),
         ~_has_muted_tag(follower_id),
+        ~_by_muted_author(follower_id),
     ]
     return _page(session, conditions, limit, offset)
 

@@ -97,7 +97,7 @@ def list_articles(
     offset: str | None = None,
     # Yalnızca `true` değeri, `author` ile birlikte sırayı değiştirir.
     pinned_first: Annotated[str | None, Query(alias="pinnedFirst")] = None,
-    # Yalnızca `true` değeri, geçerli token ile susturulan etiketleri çıkarır.
+    # Yalnızca `true` değeri, geçerli token ile susturulan etiketleri ve sessize alınan yazarları çıkarır.
     hide_muted: Annotated[str | None, Query(alias="hideMuted")] = None,
 ) -> dict[str, Any]:
     viewer = users.identify(session, authorization)

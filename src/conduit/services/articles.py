@@ -201,7 +201,7 @@ def search(
 
     `q` boşluklardan kelimelere ayrılır; her kelime makalede aranır.
     `pinned_first` yalnızca `true` olup `author` da verildiğinde yazarın sabit makalesini öne alır.
-    `hide_muted` yalnızca `true` olup `viewer` varken onun susturduğu etiketleri uygular.
+    `hide_muted` yalnızca `true` olup `viewer` varken onun susturduğu etiketleri ve sessize aldığı yazarları uygular.
     `period` `week`, `month` ya da `year` ise yalnızca son 7, 30 ya da 365 günün makaleleri listelenir.
     `year` yalnızca `author` da verildiğinde ve geçerliyse o yılın makalelerini listeler.
     """

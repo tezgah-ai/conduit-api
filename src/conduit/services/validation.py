@@ -51,6 +51,11 @@ MAX_SERIES_LENGTH = 100
 MAX_CONTENT_WARNING_LENGTH = 200
 # Okuma listesi adının kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_LIST_NAME_LENGTH = 50
+# Kayıtlı arama adının kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_SEARCH_NAME_LENGTH = 50
+# Kayıtlı aramanın `period` ve `sort` değerleri (`null` dışında).
+SAVED_PERIODS = ("week", "month", "year")
+SAVED_SORTS = ("favorites",)
 # Takip edilebilen etiketin en fazla karakter sayısı.
 MAX_FOLLOWED_TAG_LENGTH = 100
 # Anket sorusunun ve seçeneğinin kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
@@ -183,6 +188,44 @@ def validate_list_name(body: Any) -> str:
     if error:
         raise ApiError(422, {"name": [error]})
     return name
+
+
+def _stripped_text(field: str, value: Any, max_length: int) -> tuple[Any, str | None]:
+    """Zorunlu bir metnin kenar boşluğu atılmış hali ve varsa hatası."""
+    value = value.strip() if isinstance(value, str) else value
+    error = _required_error(field, value)
+    if error is None and len(value) > max_length:
+        error = f"is too long (maximum is {max_length} characters)"
+    return value, error
+
+
+def validate_saved_search_name(body: Any) -> str:
+    """Gövdedeki `savedSearch.name`in kenar boşluğu atılmış hali; hatalıysa 422 (`searchName`) üretir."""
+    name, error = _stripped_text("name", _object(body, "savedSearch").get("name"), MAX_SEARCH_NAME_LENGTH)
+    if error:
+        raise ApiError(422, {"searchName": [error]})
+    return name
+
+
+def validate_saved_search(body: Any) -> dict[str, str | None]:
+    """Gövdedeki `savedSearch`in `name`, `q`, `period` ve `sort` değerleri; hatalı alan varsa 422 üretir.
+
+    `name` ve `q`nun kenar boşluğu atılır; gönderilmeyen `period` ve `sort` `None` olur.
+    """
+    search = _object(body, "savedSearch")
+    name, name_error = _stripped_text("name", search.get("name"), MAX_SEARCH_NAME_LENGTH)
+    q, q_error = _stripped_text("q", search.get("q"), MAX_SEARCH_LENGTH)
+    period, sort = search.get("period"), search.get("sort")
+    found = {
+        "searchName": name_error,
+        "q": q_error,
+        "period": None if period is None or period in SAVED_PERIODS else INVALID,
+        "sort": None if sort is None or sort in SAVED_SORTS else INVALID,
+    }
+    errors = {field: [error] for field, error in found.items() if error}
+    if errors:
+        raise ApiError(422, errors)
+    return {"name": name, "q": q, "period": period, "sort": sort}
 
 
 def validate_note_body(body: Any) -> str:
