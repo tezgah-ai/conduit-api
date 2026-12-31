@@ -56,7 +56,7 @@ class Notification(Base):
     recipient_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     # `follow`, `favorite`, `comment`, `reply`, `mention`, `article`, `suggestion`, `suggestion_fixed`,
-    # `suggestion_declined`, `announcement`, `recommendation`, `goal`, `pick` ya da `search`.
+    # `suggestion_declined`, `announcement`, `recommendation`, `goal`, `pick`, `search`, `question` ya da `answer`.
     type: Mapped[str] = mapped_column(Text)
     # Takipte boştur. Makale ya da yorum silinince bildirimi veritabanı siler.
     article_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), index=True)
@@ -73,6 +73,8 @@ class Notification(Base):
     recommendation_id: Mapped[int | None] = mapped_column(
         ForeignKey("article_recommendations.id", ondelete="CASCADE"), index=True
     )
+    # Yalnızca `question` ve `answer` türlerinde doludur. Soru silinince bildirimi veritabanı siler.
+    question_id: Mapped[int | None] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
 

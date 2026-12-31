@@ -10,6 +10,7 @@ from conduit.models.article_recommendation import ArticleRecommendation
 from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
+from conduit.models.question import Question
 from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.services.exports import Export
 
@@ -119,6 +120,15 @@ def _recommendation(
     }
 
 
+def _question(question: Question) -> dict[str, Any]:
+    return {
+        "body": question.body,
+        "answer": question.answer,
+        "createdAt": timestamp(question.created_at),
+        "answeredAt": _optional_timestamp(question.answered_at),
+    }
+
+
 def _announcement(announcement: Announcement) -> dict[str, str]:
     return {"body": announcement.body, "createdAt": timestamp(announcement.created_at)}
 
@@ -185,4 +195,6 @@ def export_response(export: Export) -> dict[str, Any]:
         "typoSuggestions": [_typo_suggestion(*row) for row in export.typo_suggestions],
         "announcements": [_announcement(item) for item in export.announcements],
         "recommendations": [_recommendation(*row) for row in export.recommendations],
+        "askedQuestions": [{"author": other, **_question(item)} for other, item in export.asked_questions],
+        "receivedQuestions": [{"asker": other, **_question(item)} for other, item in export.received_questions],
     }

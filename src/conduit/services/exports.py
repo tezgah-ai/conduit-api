@@ -12,6 +12,7 @@ from conduit.models.article_recommendation import ArticleRecommendation
 from conduit.models.article_version import ArticleVersion
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
+from conduit.models.question import Question
 from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
 from conduit.repositories import (
@@ -21,6 +22,7 @@ from conduit.repositories import (
     articles,
     exports,
     follow_groups,
+    questions,
     reading_history,
     saved_searches,
     users,
@@ -78,6 +80,9 @@ class Export:
     announcements: list[Announcement]
     # `(öneri, alıcının adı, slug, title)`, eskiden yeniye.
     recommendations: list[Row[tuple[ArticleRecommendation, str, str, str]]]
+    # `(karşı tarafın adı, soru)`, eskiden yeniye.
+    asked_questions: list[Row[tuple[str, Question]]]
+    received_questions: list[Row[tuple[str, Question]]]
 
 
 def collect(session: Session, user: User) -> Export:
@@ -130,6 +135,8 @@ def collect(session: Session, user: User) -> Export:
         typo_suggestions=exports.typo_suggestions(session, user_id),
         announcements=announcements.find_by_author(session, user_id),
         recommendations=article_recommendations.sent_by(session, user_id),
+        asked_questions=questions.asked_by(session, user_id),
+        received_questions=questions.received_by(session, user_id),
     )
     # Bütün okumalardan sonra: hesap silme tek transaction'dır, hesap hâlâ varsa okumalar eksiksizdir.
     if not users.exists(session, user_id):

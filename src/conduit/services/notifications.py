@@ -11,6 +11,7 @@ from conduit.models.article import Article
 from conduit.models.article_recommendation import ArticleRecommendation
 from conduit.models.comment import Comment
 from conduit.models.notification import Notification
+from conduit.models.question import Question
 from conduit.models.typo_suggestion import TypoSuggestion
 from conduit.models.user import User
 from conduit.repositories import articles, blocks, notifications, users
@@ -53,6 +54,17 @@ def recommended(session: Session, recommendation: ArticleRecommendation) -> None
             recommendation.article_id,
             recommendation_id=recommendation.id,
         )
+
+
+def asked(session: Session, question: Question) -> None:
+    """Yazara soru bildirimi; tercihlerle kapatılamaz."""
+    notifications.add(session, question.author_id, question.asker_id, "question", question_id=question.id)
+
+
+def answered(session: Session, question: Question) -> None:
+    """Sorana cevap bildirimi; tercihlerle kapatılamaz. Soran yazarı engellediyse oluşmaz."""
+    if not blocks.is_blocking(session, question.asker_id, question.author_id):
+        notifications.add(session, question.asker_id, question.author_id, "answer", question_id=question.id)
 
 
 def announced(session: Session, announcement: Announcement) -> None:

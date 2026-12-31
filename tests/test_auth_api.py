@@ -151,6 +151,7 @@ def test_register_returns_user_without_password(client, record_property):
         "bio": None,
         "image": None,
         "hideCovers": False,
+        "acceptsQuestions": True,
         "links": [],
         "notificationPreferences": dict.fromkeys(
             ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation", "goal"),

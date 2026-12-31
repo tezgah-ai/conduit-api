@@ -22,6 +22,7 @@ def add(
     comment_id: int | None = None,
     suggestion_id: int | None = None,
     recommendation_id: int | None = None,
+    question_id: int | None = None,
 ) -> None:
     """Aynı takip ya da favorinin kaydı varsa bir şey değişmez. Commit etmez: eylemle aynı transaction'dadır."""
     query = insert(Notification).values(
@@ -32,6 +33,7 @@ def add(
         comment_id=comment_id,
         suggestion_id=suggestion_id,
         recommendation_id=recommendation_id,
+        question_id=question_id,
     )
     session.execute(query.on_conflict_do_nothing())
 

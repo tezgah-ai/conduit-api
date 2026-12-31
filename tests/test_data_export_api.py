@@ -47,6 +47,8 @@ FIELDS = {
     "reactions",
     "savedSearches",
     "followGroups",
+    "askedQuestions",
+    "receivedQuestions",
 }
 LISTS = (
     "followGroups",
