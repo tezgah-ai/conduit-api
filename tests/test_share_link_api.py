@@ -321,6 +321,40 @@ def test_link_of_a_deleted_account_is_not_found(client, people, record_property)
     assert response.json() == LINK_NOT_FOUND
 
 
+# keep-warning-acceptance-after-publish 1.1: linkle okuma yazının değişmeyen kimliğini verir
+
+
+@pytest.mark.parametrize("publishing", ["manual", "scheduled"])
+def test_link_returns_the_article_id_before_and_after_publication(
+    client, session, people, record_property, publishing
+):
+    record_property("wi", "keep-warning-acceptance-after-publish#1.1")
+    ali = people["ali"]
+    fields = {"publishAt": FUTURE} if publishing == "scheduled" else {}
+    # İki taslak: her link kendi yazısının kimliğini vermelidir.
+    drafts = []
+    for title in ("Birinci", "İkinci"):
+        article = {"title": title, "description": "d", "body": "b", "draft": True, **fields}
+        response = client.post("/api/articles", headers=ali, json={"article": article})
+        assert response.status_code == 201
+        created = response.json()["article"]
+        drafts.append((created["slug"], created["id"], _share(client, ali, created["slug"])))
+
+    before = [_shared(client, token) for _, _, token in drafts]
+    for slug, _, _ in drafts:
+        if publishing == "scheduled":
+            _make_due(session, slug)
+        else:
+            _update(client, ali, slug, title=f"Yayımlanan {slug}", draft=False)
+    after = [_shared(client, token) for _, _, token in drafts]
+
+    ids = [article_id for _, article_id, _ in drafts]
+    assert [article["draft"] for article in before + after] == [True, True, False, False]
+    assert [article.get("id") for article in before] == ids
+    assert [article.get("id") for article in after] == ids
+    assert all(type(article["id"]) is int for article in before + after)
+
+
 # 1.6: header'lar ve yazmayan okuma
 
 

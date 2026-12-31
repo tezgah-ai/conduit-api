@@ -58,16 +58,13 @@ def test_every_single_article_response_carries_the_id(client, record_property):
     assert [article.get("id") for article in responses] == [created["id"]] * len(responses)
 
 
-def test_lists_shared_draft_and_export_do_not_carry_the_article_id(client, record_property):
+def test_lists_and_export_do_not_carry_the_article_id(client, record_property):
     record_property("wi", "keep-draft-copy-after-publish#1.1")
     author, reader = _register(client), _register(client, "reader")
     assert client.post("/api/profiles/jake/follow", headers=reader).status_code == 200
     published = _create(client, author)
-    draft = _create(client, author, title="Taslak", draft=True)
-    link = client.post(f"/api/articles/{draft['slug']}/share-link", headers=author)
-    assert link.status_code == 200
+    _create(client, author, title="Taslak", draft=True)
 
-    shared = _article(client.get(f"/api/draft-links/{link.json()['shareLink']['token']}"))
     listed = [
         client.get("/api/articles?author=jake").json()["articles"],
         client.get("/api/articles/feed", headers=reader).json()["articles"],
@@ -78,7 +75,6 @@ def test_lists_shared_draft_and_export_do_not_carry_the_article_id(client, recor
     assert type(published.get("id")) is int
     assert [len(items) for items in listed] == [1, 1, 1]
     assert all("id" not in item for items in listed for item in items)
-    assert "id" not in shared
     assert len(exported) == 2
     assert all("id" not in item for item in exported)
 
