@@ -4,7 +4,7 @@ from sqlalchemy import Row, exists, func, select
 from sqlalchemy.orm import Session
 
 from conduit.models.article import Article
-from conduit.models.article_recommendation import ArticleRecommendation
+from conduit.models.article_recommendation import ArticleRecommendation, ArticleRecommendationSend
 from conduit.models.follow import Follow
 from conduit.models.user import User
 
@@ -12,12 +12,13 @@ from conduit.models.user import User
 def add(
     session: Session, sender_id: int, recipient_id: int, article_id: int, note: str | None
 ) -> ArticleRecommendation:
-    """Commit etmez: bildirim aynı transaction'da yazılır."""
+    """Öneriyi ve sayım kaydını ekler. Commit etmez: bildirim aynı transaction'da yazılır."""
     recommendation = ArticleRecommendation(
         sender_id=sender_id, recipient_id=recipient_id, article_id=article_id, note=note
     )
     session.add(recommendation)
     session.flush()
+    session.add(ArticleRecommendationSend(sender_id=sender_id, created_at=recommendation.created_at))
     return recommendation
 
 
@@ -39,11 +40,11 @@ def was_sent(session: Session, sender_id: int, recipient_id: int, article_id: in
 
 
 def count_since(session: Session, sender_id: int, since: datetime) -> int:
-    """`sender_id` kullanıcısının `since` anından sonra gönderdiği öneri sayısı."""
+    """`sender_id` kullanıcısının `since` anından sonra kabul edilen öneri sayısı; silinen öneriler dahildir."""
     query = (
         select(func.count())
-        .select_from(ArticleRecommendation)
-        .where(ArticleRecommendation.sender_id == sender_id, ArticleRecommendation.created_at > since)
+        .select_from(ArticleRecommendationSend)
+        .where(ArticleRecommendationSend.sender_id == sender_id, ArticleRecommendationSend.created_at > since)
     )
     return session.scalars(query).one()
 
@@ -58,7 +59,7 @@ def followers(session: Session, sender_id: int, article_id: int) -> list[Row[tup
     query = (
         select(User.username, User.image, recommended.label("recommended"))
         .join(Follow, Follow.follower_id == User.id)
-        .where(Follow.followed_id == sender_id)
+        .where(Follow.followed_id == sender_id, Follow.follower_id != sender_id)
         .order_by(User.username)
     )
     return list(session.execute(query))
