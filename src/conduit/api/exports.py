@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from conduit.api.formats import timestamp
+from conduit.api.saved_searches import saved_search_values
 from conduit.models.announcement import Announcement
 from conduit.models.article import Article
 from conduit.models.article_recommendation import ArticleRecommendation
@@ -176,6 +177,7 @@ def export_response(export: Export) -> dict[str, Any]:
         "pinnedArticle": None if pinned is None else _reference(*pinned),
         "readingProgress": [_progress(*row) for row in export.reading_progress],
         "lists": [_reading_list(*row) for row in export.lists],
+        "savedSearches": [saved_search_values(row) for row in export.saved_searches],
         "articleNotes": [_article_note(*row) for row in export.article_notes],
         "highlights": [_highlight(*row) for row in export.highlights],
         "pollVotes": [_poll_vote(*row) for row in export.poll_votes],
