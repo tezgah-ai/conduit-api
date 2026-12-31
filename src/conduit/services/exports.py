@@ -21,6 +21,7 @@ from conduit.repositories import (
     articles,
     exports,
     reading_history,
+    saved_searches,
     users,
 )
 
@@ -61,6 +62,8 @@ class Export:
     reading_progress: list[Row[tuple[str, str, int]]]
     # Listenin adı ve yazılarının `(slug, title)` değerleri.
     lists: list[tuple[str, list[tuple[str, str]]]]
+    # Kayıtlı aramalar, ilk kaydedilen önce.
+    saved_searches: list[Row]
     article_notes: list[Row[tuple[str, str, str]]]
     highlights: list[Row[tuple[str, str, str]]]
     # Makale `id`si başına anketin sorusu ve seçenekleri; anketsiz makale yoktur.
@@ -112,6 +115,7 @@ def collect(session: Session, user: User) -> Export:
         pinned_article=exports.pinned_article(session, user_id),
         reading_progress=exports.reading_progress(session, user_id),
         lists=exports.reading_lists(session, user_id),
+        saved_searches=saved_searches.find(session, user_id),
         article_notes=exports.article_notes(session, user_id),
         highlights=exports.highlights(session, user_id),
         polls=exports.polls(session, user_id),
