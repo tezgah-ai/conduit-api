@@ -83,6 +83,19 @@ def lock(session: Session, article_id: int) -> Article | None:
     return session.scalars(query).one_or_none()
 
 
+def lock_for_pick(session: Session, article_id: int) -> bool:
+    """Makalenin yorum seçme istekleri sıraya girer; makale silinmişse `False`.
+
+    Makaleye yorum gibi kayıtların bağlanmasını (`FOR KEY SHARE`) bekletmez.
+    """
+    query = (
+        select(Article.id)
+        .where(Article.id == article_id, Article.deleted_at.is_(None))
+        .with_for_update(key_share=True)
+    )
+    return session.scalars(query).one_or_none() is not None
+
+
 def lock_reference(session: Session, article_id: int) -> bool:
     """Makaleyi transaction sonuna kadar kalıcı silinemez yapar; makale silinmişse `False`."""
     query = (
@@ -262,6 +275,29 @@ def find_next(session: Session, current: Article, excluded_ids: set[int], viewer
     )
     found = session.scalars(query.where(*older_with_tag)).one_or_none()
     return found or session.scalars(query).one_or_none()
+
+
+def find_random(session: Session, viewer_id: int | None) -> Article | None:
+    """Yayımlanmış, silinmemiş makalelerden eşit olasılıkla seçilen biri; aday yoksa `None`.
+
+    `viewer_id` verilirse o kullanıcının kendi ve okuduğu makaleleri, engellediği kullanıcıların ve
+    sessize aldığı yazarların makaleleri ile susturduğu etiketleri taşıyan makaleler aday değildir.
+    """
+    publish_due(session)
+    conditions = [Article.draft.is_(False), Article.deleted_at.is_(None)]
+    if viewer_id is not None:
+        read = select(ArticleRead.article_id).where(ArticleRead.user_id == viewer_id)
+        blocked = select(Block.blocked_id).where(Block.blocker_id == viewer_id)
+        conditions += [
+            Article.author_id != viewer_id,
+            Article.id.not_in(read),
+            Article.author_id.not_in(blocked),
+            ~_has_muted_tag(viewer_id),
+            ~_by_muted_author(viewer_id),
+        ]
+    # Yazar aynı ifadede okunur; araya giren bir silme makaleyi yazarsız bırakamaz.
+    query = select(Article).where(*conditions).options(joinedload(Article.author)).order_by(func.random()).limit(1)
+    return session.scalars(query).one_or_none()
 
 
 def find_for_sitemap(session: Session, limit: int) -> list[Row[tuple[str, datetime]]]:

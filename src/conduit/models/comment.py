@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from conduit.models import Base
@@ -14,6 +14,8 @@ def _now() -> datetime:
 
 class Comment(Base):
     __tablename__ = "comments"
+    # Makale başına en çok bir seçili yorum olur.
+    __table_args__ = (Index("uq_comments_picked", "article_id", unique=True, postgresql_where=text("picked")),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     body: Mapped[str] = mapped_column(Text)
@@ -28,6 +30,8 @@ class Comment(Base):
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Gizli yorumu yalnızca makalenin yazarı ve yorumun sahibi görür.
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Makale yazarının öne çıkardığı yorum ("Yazarın seçimi").
+    picked: Mapped[bool] = mapped_column(Boolean, default=False)
 
     article: Mapped[Article] = relationship()
     author: Mapped[User] = relationship()
