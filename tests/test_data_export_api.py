@@ -44,8 +44,10 @@ FIELDS = {
     "weeklyReadingGoal",
     "links",
     "reactions",
+    "savedSearches",
 }
 LISTS = (
+    "savedSearches",
     "links",
     "reactions",
     "recommendations",
