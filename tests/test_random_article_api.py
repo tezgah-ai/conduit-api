@@ -214,6 +214,22 @@ def test_read_counts_without_reading_history(client, record_property, history):
     assert _random(client, reader) == NONE
 
 
+# 1.5: sessize alınan yazarlar
+
+
+def test_muted_authors_are_excluded_only_for_the_muter(client, record_property):
+    record_property("wi", "add-random-article#1.5")
+    author, muted = _register(client), _register(client, "muted")
+    reader, other = _register(client, "reader"), _register(client, "other")
+    _create(client, author, "Açık")
+    _create(client, muted, "Sessize alınan")
+    assert client.post("/api/profiles/muted/mute", headers=reader).status_code == 200
+
+    assert _seen(client, reader) == {"Açık"}
+    assert _seen(client, other) == {"Açık", "Sessize alınan"}
+    assert _seen(client) == {"Açık", "Sessize alınan"}
+
+
 @pytest.mark.parametrize("viewer", ["anonymous", "reader"])
 def test_article_is_null_when_there_is_no_article(client, record_property, viewer):
     record_property("wi", "add-random-article#1.4")
