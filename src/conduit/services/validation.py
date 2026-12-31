@@ -51,6 +51,8 @@ MAX_SERIES_LENGTH = 100
 MAX_CONTENT_WARNING_LENGTH = 200
 # Okuma listesi adının kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_LIST_NAME_LENGTH = 50
+# Yazar grubu adının kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
+MAX_GROUP_NAME_LENGTH = 50
 # Kayıtlı arama adının kenar boşluğu atıldıktan sonraki en fazla karakter sayısı.
 MAX_SEARCH_NAME_LENGTH = 50
 # Kayıtlı aramanın `period` ve `sort` değerleri (`null` dışında).
@@ -185,6 +187,14 @@ def validate_list_name(body: Any) -> str:
     error = _required_error("name", name)
     if error is None and len(name) > MAX_LIST_NAME_LENGTH:
         error = f"is too long (maximum is {MAX_LIST_NAME_LENGTH} characters)"
+    if error:
+        raise ApiError(422, {"name": [error]})
+    return name
+
+
+def validate_group_name(body: Any) -> str:
+    """Gövdedeki `group.name`in kenar boşluğu atılmış hali; eksik, boş, hatalı ya da çok uzunsa 422 üretir."""
+    name, error = _stripped_text("name", _object(body, "group").get("name"), MAX_GROUP_NAME_LENGTH)
     if error:
         raise ApiError(422, {"name": [error]})
     return name
