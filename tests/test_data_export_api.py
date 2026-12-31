@@ -48,11 +48,8 @@ FIELDS = {
     "savedSearches",
 }
 LISTS = (
-<<<<<<< HEAD
-    "mutedAuthors",
-=======
     "savedSearches",
->>>>>>> origin/main
+    "mutedAuthors",
     "links",
     "reactions",
     "recommendations",
