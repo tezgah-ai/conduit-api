@@ -16,7 +16,7 @@ from conduit.models.article import Article
 ROOT = Path(__file__).resolve().parents[1]
 # Bildirim tercihlerinden önceki son revision.
 BEFORE_PREFERENCES = "0029"
-TYPES = ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation")
+TYPES = ("follow", "comment", "reply", "mention", "favorite", "article", "announcement", "recommendation", "goal")
 # `users` tablosundaki tercih sütunları.
 COLUMNS = tuple(f"notify_{kind}" for kind in TYPES)
 ALL_ON = dict.fromkeys(TYPES, True)
