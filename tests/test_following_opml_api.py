@@ -184,6 +184,22 @@ def test_author_who_deleted_the_account_is_left_out(client, record_property):
     assert _names(client, reader) == ["kalan"]
 
 
+def test_muted_but_followed_author_is_still_listed(client, record_property):
+    record_property("wi", "add-following-opml-export#1.5")
+    reader = _register(client, "okur")
+    for name in ("acik", "susturulan"):
+        _register(client, name)
+        _follow(client, reader, name)
+    assert client.post(_profile_path("susturulan", "mute"), headers=reader).status_code == 200
+
+    outlines = _outlines(client, reader)
+
+    assert [(o.get("text"), o.get("xmlUrl")) for o in outlines] == [
+        ("acik", f"{WEB_URL}/api/rss/authors/acik"),
+        ("susturulan", f"{WEB_URL}/api/rss/authors/susturulan"),
+    ]
+
+
 @pytest.mark.parametrize("blocker", ["okur", "engelli"], ids=["reader-blocks", "author-blocks"])
 def test_blocked_author_is_left_out(client, record_property, blocker):
     record_property("wi", "add-following-opml-export#1.4")
