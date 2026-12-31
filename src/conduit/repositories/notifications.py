@@ -129,6 +129,11 @@ def remove_follow(session: Session, recipient_id: int, actor_id: int) -> None:
     )
 
 
+def remove_pick(session: Session, comment_id: int) -> None:
+    """Commit etmez."""
+    session.execute(delete(Notification).where(Notification.type == "pick", Notification.comment_id == comment_id))
+
+
 def remove_favorite(session: Session, actor_id: int, article_id: int) -> None:
     """Commit etmez."""
     session.execute(

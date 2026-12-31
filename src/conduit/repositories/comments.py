@@ -1,4 +1,4 @@
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from conduit.models.comment import Comment
@@ -12,6 +12,17 @@ def lock(session: Session, comment_id: int) -> Comment | None:
     """Satırı transaction sonuna kadar kilitleyip güncel halini okur; yorum silinmişse `None`."""
     # `populate_existing`: yorum session'a zaten yüklüdür; alanları kilitli satırdan yenilenir.
     return session.get(Comment, comment_id, with_for_update=True, populate_existing=True)
+
+
+def unpick_all(session: Session, article_id: int) -> list[int]:
+    """Makalenin seçimini kaldırır ve seçili olan yorumun id'sini döner. Commit etmez."""
+    query = (
+        update(Comment)
+        .where(Comment.article_id == article_id, Comment.picked.is_(True))
+        .values(picked=False)
+        .returning(Comment.id)
+    )
+    return list(session.scalars(query))
 
 
 def find_by_article(
