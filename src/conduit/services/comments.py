@@ -9,7 +9,7 @@ from conduit.core.errors import ApiError
 from conduit.models.article import Article
 from conduit.models.comment import Comment
 from conduit.models.user import User
-from conduit.repositories import blocks, comment_likes, comment_reports, comments, users
+from conduit.repositories import articles, blocks, comment_likes, comment_reports, comments, users
 from conduit.services import notifications
 from conduit.services.validation import validate_comment_create, validate_comment_report, validate_pagination
 
@@ -221,13 +221,54 @@ def set_hidden(session: Session, article: Article, user: User, comment_id: str, 
     Yorum yazma sırasında silinirse veritabanı yazmayı reddeder; istek baştan çalışıp 404 döner.
     """
     comment = _get(session, article, comment_id)
-    if article.author_id != user.id:
-        raise ApiError(403, {"comment": ["forbidden"]})
+    _check_article_author(article, user)
+    # Kilit: aynı anda süren seçme beklenir ve `picked` güncel haliyle okunur.
+    comment = comments.lock(session, comment.id)
+    if comment is None:
+        raise _not_found()
     # Yazar yazmadan önce yüklenir ve commit sonrası yeniden okunmaz: o arada hesabı silinen yazar cevapta
     # boş kalmaz.
     if comment.author is None:
         raise _not_found()
     comment.hidden = hidden
+    if hidden and comment.picked:
+        comment.picked = False
+        notifications.unpicked(session, comment.id)
+    comments.save_and_keep_loaded(session)
+    return comment
+
+
+def set_picked(session: Session, article: Article, user: User, comment_id: str, picked: bool) -> Comment:
+    """Sıra: yorum bu makalede yoksa 404, kullanıcı makalenin yazarı değilse 403; seçerken yorum cevapsa ya da
+    gizliyse 422. Tekrarlanabilir.
+    """
+    comment = _get(session, article, comment_id)
+    _check_article_author(article, user)
+    # Kilit sırası hesap silmeninkiyle aynıdır (makale, kullanıcı, yorum); ters sırada deadlock olurdu.
+    # Makale kilidi aynı makalenin seçme isteklerini sıraya sokar.
+    if not articles.lock_for_pick(session, article.id):
+        raise ApiError(404, {"article": ["not found"]})
+    if not users.lock_reference(session, comment.author_id):
+        raise _not_found()
+    comment = comments.lock(session, comment.id)
+    # Yazar yazmadan önce yüklenir ve commit sonrası yeniden okunmaz: o arada hesabı silinen yazar cevapta
+    # boş kalmaz.
+    if comment is None or comment.author is None:
+        raise _not_found()
+    if picked:
+        if comment.parent_id is not None:
+            raise ApiError(422, {"comment": ["is a reply"]})
+        if comment.hidden:
+            raise ApiError(422, {"comment": ["is hidden"]})
+        if not comment.picked:
+            # Eski seçim yenisi yazılmadan kaldırılır: makalede tek seçim olabilir.
+            for previous_id in comments.unpick_all(session, article.id):
+                notifications.unpicked(session, previous_id)
+            comment.picked = True
+            notifications.picked(session, comment, user.id)
+    elif comment.picked:
+        comment.picked = False
+        notifications.unpicked(session, comment.id)
     comments.save_and_keep_loaded(session)
     return comment
 

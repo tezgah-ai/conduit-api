@@ -22,6 +22,7 @@ def _comment(comment: Comment, following: bool = False) -> dict[str, Any]:
         "body": comment.body,
         "editedAt": None if comment.edited_at is None else timestamp(comment.edited_at),
         "hidden": comment.hidden,
+        "picked": comment.picked,
         "parentId": comment.parent_id,
         "likesCount": 0,
         "liked": False,
@@ -156,6 +157,36 @@ def unhide_comment(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, dict[str, Any]]:
     return _set_hidden(session, authorization, slug, comment_id, False)
+
+
+def _set_picked(
+    session: Session, authorization: str | None, slug: str, comment_id: str, picked: bool
+) -> dict[str, dict[str, Any]]:
+    # Sıra: kimlik, makale, yorum, makale yazarlığı, cevap ve gizli olup olmadığı.
+    user = users.authenticate(session, authorization)
+    article = articles.get_published(session, slug)
+    comment = comments.set_picked(session, article, user, comment_id, picked)
+    return {"comment": _comments(session, [comment], user)[0]}
+
+
+@router.post("/articles/{slug}/comments/{comment_id}/pick")
+def pick_comment(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_picked(session, authorization, slug, comment_id, True)
+
+
+@router.delete("/articles/{slug}/comments/{comment_id}/pick")
+def unpick_comment(
+    slug: str,
+    comment_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, dict[str, Any]]:
+    return _set_picked(session, authorization, slug, comment_id, False)
 
 
 def _set_liked(
