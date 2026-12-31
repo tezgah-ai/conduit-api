@@ -65,6 +65,7 @@ def read_shared_article(
     response.headers["Cache-Control"] = "no-store"
     return {
         "article": {
+            "id": article.id,
             "slug": article.slug,
             "title": article.title,
             "description": article.description,
