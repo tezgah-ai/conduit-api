@@ -250,7 +250,7 @@ def find_random(session: Session, viewer_id: int | None) -> Article | None:
     """Yayımlanmış, silinmemiş makalelerden eşit olasılıkla seçilen biri; aday yoksa `None`.
 
     `viewer_id` verilirse o kullanıcının kendi ve okuduğu makaleleri, engellediği kullanıcıların ve
-    susturduğu etiketlerin makaleleri aday değildir.
+    sessize aldığı yazarların makaleleri ile susturduğu etiketleri taşıyan makaleler aday değildir.
     """
     publish_due(session)
     conditions = [Article.draft.is_(False), Article.deleted_at.is_(None)]
@@ -262,6 +262,7 @@ def find_random(session: Session, viewer_id: int | None) -> Article | None:
             Article.id.not_in(read),
             Article.author_id.not_in(blocked),
             ~_has_muted_tag(viewer_id),
+            ~_by_muted_author(viewer_id),
         ]
     # Yazar aynı ifadede okunur; araya giren bir silme makaleyi yazarsız bırakamaz.
     query = select(Article).where(*conditions).options(joinedload(Article.author)).order_by(func.random()).limit(1)
