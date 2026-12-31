@@ -11,8 +11,8 @@ from conduit.services import saved_searches, users
 router = APIRouter()
 
 
-def saved_search_values(row: Row) -> dict[str, str | None]:
-    return {"name": row.name, "q": row.q, "period": row.period, "sort": row.sort}
+def saved_search_values(row: Row) -> dict[str, str | bool | None]:
+    return {"name": row.name, "q": row.q, "period": row.period, "sort": row.sort, "notify": row.notify}
 
 
 def _saved_search(row: Row) -> dict[str, Any]:
@@ -49,6 +49,17 @@ def rename_saved_search(
 ) -> dict[str, dict[str, Any]]:
     user = users.authenticate(session, authorization)
     return {"savedSearch": _saved_search(saved_searches.rename(session, user, search_id, body))}
+
+
+@router.put("/user/saved-searches/{search_id}/notification")
+def set_saved_search_notification(
+    search_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+    body: Annotated[Any, Body()] = None,
+) -> dict[str, dict[str, Any]]:
+    user = users.authenticate(session, authorization)
+    return {"savedSearch": _saved_search(saved_searches.set_notify(session, user, search_id, body))}
 
 
 @router.delete("/user/saved-searches/{search_id}", status_code=status.HTTP_204_NO_CONTENT)

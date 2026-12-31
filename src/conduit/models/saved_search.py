@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from conduit.models import Base
@@ -19,3 +19,5 @@ class SavedSearch(Base):
     q: Mapped[str] = mapped_column(Text)
     period: Mapped[str | None] = mapped_column(Text)
     sort: Mapped[str | None] = mapped_column(Text)
+    # Aramaya uyan yeni yazı sahibine bildirilsin mi?
+    notify: Mapped[bool] = mapped_column(default=False, server_default=false())

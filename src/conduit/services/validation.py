@@ -207,6 +207,14 @@ def validate_saved_search_name(body: Any) -> str:
     return name
 
 
+def validate_saved_search_notify(body: Any) -> bool:
+    """Gövdedeki `savedSearch.notify`; yoksa ya da boolean değilse 422 üretir."""
+    value = _object(body, "savedSearch").get("notify")
+    if not isinstance(value, bool):
+        raise ApiError(422, {"notify": [INVALID]})
+    return value
+
+
 def validate_saved_search(body: Any) -> dict[str, str | None]:
     """Gövdedeki `savedSearch`in `name`, `q`, `period` ve `sort` değerleri; hatalı alan varsa 422 üretir.
 
