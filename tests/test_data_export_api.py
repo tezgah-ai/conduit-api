@@ -46,8 +46,10 @@ FIELDS = {
     "links",
     "reactions",
     "savedSearches",
+    "followGroups",
 }
 LISTS = (
+    "followGroups",
     "savedSearches",
     "mutedAuthors",
     "links",
@@ -504,6 +506,10 @@ def test_export_query_count_does_not_grow_with_records(client, connection, recor
         assert saved.status_code == 201
         _follow(client, headers, name)
         _follow(client, other, "ali")
+        group = client.post("/api/user/groups", headers=headers, json={"group": {"name": f"grup {number}"}})
+        assert group.status_code == 201
+        member = f"/api/user/groups/{group.json()['group']['id']}/authors/{name}"
+        assert client.post(member, headers=headers).status_code == 200
         assert client.post(f"/api/profiles/{name}/mute", headers=headers).status_code == 200
         recommendation ={"recommendation": {"recipient": name}}
         sent = client.post(f"/api/articles/{theirs}/recommendations", headers=headers, json=recommendation)
