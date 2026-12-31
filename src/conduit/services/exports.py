@@ -21,11 +21,8 @@ from conduit.repositories import (
     article_versions,
     articles,
     exports,
-<<<<<<< HEAD
-    questions,
-=======
     follow_groups,
->>>>>>> origin/main
+    questions,
     reading_history,
     saved_searches,
     users,
